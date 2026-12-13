@@ -9,17 +9,17 @@ import {
 export const THEME_COLORS = [
   {
     id: 'monochrome',
-    name: 'ขาวดำมินิมอล (Monochrome B&W)',
-    accent: '#FFFFFF',
-    hover: '#E5E5E5',
-    light: '#F5F5F5',
-    dark: '#D4D4D4',
-    rgb: '255 255 255',
-    hoverRgb: '229 229 229',
-    darkRgb: '212 212 212',
-    glow: 'rgba(255, 255, 255, 0.3)',
-    glowSm: 'rgba(255, 255, 255, 0.2)',
-    emoji: '🤍'
+    name: 'ขาวดำเฟดบาง (Soft Monochrome)',
+    accent: '#A1A1AA',
+    hover: '#D4D4D8',
+    light: '#E4E4E7',
+    dark: '#71717A',
+    rgb: '161 161 170',
+    hoverRgb: '212 212 216',
+    darkRgb: '113 113 122',
+    glow: 'rgba(255, 255, 255, 0.08)',
+    glowSm: 'rgba(255, 255, 255, 0.05)',
+    emoji: '🌫️'
   },
   {
     id: 'orange',
