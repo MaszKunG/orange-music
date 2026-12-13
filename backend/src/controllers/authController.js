@@ -66,7 +66,7 @@ async function register(req, res) {
 
     return res.status(201).json({
       success: true,
-      message: 'สมัครสมาชิกสำเร็จ ยินดีต้อนรับสู่ Orange Music!',
+      message: 'สมัครสมาชิกสำเร็จ ยินดีต้อนรับสู่ StudyMusic!',
       token,
       user: newUser
     });

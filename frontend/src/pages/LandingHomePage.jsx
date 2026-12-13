@@ -86,7 +86,7 @@ export default function LandingHomePage() {
 
             <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-tight">
               สดใสทุกจังหวะ <br className="hidden sm:inline" />
-              ไปกับ <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-orange-500 to-amber-300">Orange Music</span> 🍊
+              ไปกับ <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-orange-500 to-amber-300">StudyMusic</span> 🎧
             </h1>
 
             <p className="text-text-sub text-xs sm:text-sm md:text-base leading-relaxed max-w-xl">
@@ -367,7 +367,7 @@ export default function LandingHomePage() {
             พื้นที่แสดงผลงานดนตรีของคุณ
           </span>
           <h3 className="text-xl sm:text-2xl font-bold text-white">
-            คุณสร้างสรรค์เพลงอยู่หรือเปล่า? อัปโหลดบทเพลงสู่ Orange Music วันนี้
+            คุณสร้างสรรค์เพลงอยู่หรือเปล่า? อัปโหลดบทเพลงสู่ StudyMusic วันนี้
           </h3>
           <p className="text-xs sm:text-sm text-text-sub max-w-xl">
             เปิดโอกาสให้เพื่อนๆ นักเรียน นักศึกษา และอาจารย์ทั่วประเทศได้รับฟังผลงานดนตรีของคุณ สมัครเป็นผู้อัปโหลดได้ฟรี ไม่มีค่าธรรมเนียม

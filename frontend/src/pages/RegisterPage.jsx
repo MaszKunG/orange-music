@@ -37,7 +37,7 @@ export default function RegisterPage() {
           <div className="flex justify-center">
             <OrangeLogo size={42} />
           </div>
-          <h1 className="text-2xl font-black text-white tracking-tight">สมัครสมาชิก Orange Music</h1>
+          <h1 className="text-2xl font-black text-white tracking-tight">สมัครสมาชิก StudyMusic</h1>
           <p className="text-xs text-text-sub">
             ร่วมเป็นส่วนหนึ่งของแพลตฟอร์มดนตรีเพื่อการศึกษา ฟังและแชร์เพลงฟรี 100%
           </p>

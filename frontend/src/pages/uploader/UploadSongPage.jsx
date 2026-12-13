@@ -192,7 +192,7 @@ export default function UploadSongPage() {
           <span>อัปโหลดบทเพลงใหม่</span>
         </h1>
         <p className="text-xs sm:text-sm text-text-sub mt-1">
-          กรอกรายละเอียดและอัปโหลดไฟล์เพลงเพื่อแชร์ให้กับทุกคนใน Orange Music
+          กรอกรายละเอียดและอัปโหลดไฟล์เพลงเพื่อแชร์ให้กับทุกคนใน StudyMusic
         </p>
       </div>
 
@@ -478,8 +478,8 @@ export default function UploadSongPage() {
               {submitting
                 ? 'กำลังเพิ่มบทเพลง...'
                 : uploadMode === 'youtube'
-                ? 'เพิ่มเพลงจาก YouTube สู่ Orange Music'
-                : 'เผยแพร่บทเพลงสู่ Orange Music'}
+                ? 'เพิ่มเพลงจาก YouTube สู่ StudyMusic'
+                : 'เผยแพร่บทเพลงสู่ StudyMusic'}
             </span>
           </button>
         </form>

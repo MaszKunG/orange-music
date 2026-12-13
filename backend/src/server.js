@@ -32,8 +32,8 @@ app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
 app.get('/', (req, res) => {
   res.json({
     status: 'online',
-    service: '🍊 Orange Music Backend API',
-    message: 'เซิร์ฟเวอร์ Orange Music API พร้อมให้บริการแล้ว',
+    service: '🎧 StudyMusic Backend API',
+    message: 'เซิร์ฟเวอร์ StudyMusic API พร้อมให้บริการแล้ว',
     endpoints: {
       health: '/api/health',
       songs: '/api/songs',
@@ -44,7 +44,7 @@ app.get('/', (req, res) => {
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'Orange Music API', time: new Date().toISOString() });
+  res.json({ status: 'ok', service: 'StudyMusic API', time: new Date().toISOString() });
 });
 
 // API Routes
@@ -64,7 +64,7 @@ async function startServer() {
   try {
     await initDatabase();
     app.listen(PORT, () => {
-      console.log(`🍊 เซิร์ฟเวอร์ Orange Music API พร้อมให้บริการที่ http://localhost:${PORT}`);
+      console.log(`🎧 เซิร์ฟเวอร์ StudyMusic API พร้อมให้บริการที่ http://localhost:${PORT}`);
     });
   } catch (err) {
     console.error('❌ ไม่สามารถเริ่มต้นเซิร์ฟเวอร์ได้:', err);

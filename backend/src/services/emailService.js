@@ -85,9 +85,9 @@ async function sendViaBrevo(toEmail, username, otp, htmlContent) {
       'content-type': 'application/json'
     },
     body: JSON.stringify({
-      sender: { name: 'Orange Music', email: senderEmail },
+      sender: { name: 'StudyMusic', email: senderEmail },
       to: [{ email: toEmail, name: username || 'User' }],
-      subject: `[Orange Music] รหัสยืนยันตั้งรหัสผ่านใหม่: ${otp}`,
+      subject: `[StudyMusic] รหัสยืนยันตั้งรหัสผ่านใหม่: ${otp}`,
       htmlContent: htmlContent
     })
   });
@@ -105,7 +105,7 @@ async function sendViaBrevo(toEmail, username, otp, htmlContent) {
 // ส่งผ่าน Resend REST API (HTTPS Port 443)
 async function sendViaResend(toEmail, username, otp, htmlContent) {
   const apiKey = process.env.RESEND_API_KEY.trim();
-  const from = process.env.EMAIL_FROM || 'Orange Music <onboarding@resend.dev>';
+  const from = process.env.EMAIL_FROM || 'StudyMusic <onboarding@resend.dev>';
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -116,7 +116,7 @@ async function sendViaResend(toEmail, username, otp, htmlContent) {
     body: JSON.stringify({
       from,
       to: [toEmail],
-      subject: `[Orange Music] รหัสยืนยันตั้งรหัสผ่านใหม่: ${otp}`,
+      subject: `[StudyMusic] รหัสยืนยันตั้งรหัสผ่านใหม่: ${otp}`,
       html: htmlContent
     })
   });
@@ -134,7 +134,7 @@ async function sendViaResend(toEmail, username, otp, htmlContent) {
  * ส่งรหัสยืนยัน (OTP) สำหรับรีเซ็ตรหัสผ่านไปยังอีเมลของผู้ใช้
  */
 async function sendPasswordResetEmail(toEmail, username, otp) {
-  const fromAddress = process.env.EMAIL_FROM || '"Orange Music 🍊" <orangemusicreal@gmail.com>';
+  const fromAddress = process.env.EMAIL_FROM || '"StudyMusic 🎧" <orangemusicreal@gmail.com>';
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -159,12 +159,12 @@ async function sendPasswordResetEmail(toEmail, username, otp) {
     <body>
       <div class="container">
         <div class="header">
-          <h1>🍊 Orange Music</h1>
-          <p>ส้ม • ฟังเพลงฟรีเพื่อการเรียนรู้</p>
+          <h1>🎧 StudyMusic</h1>
+          <p>เว็บไซต์ฟังเพลงฟรีออนไลน์</p>
         </div>
         <div class="body">
           <p>สวัสดีคุณ <span class="highlight">${username}</span>,</p>
-          <p>เราได้รับคำขอรีเซ็ตรหัสผ่านสำหรับบัญชี Orange Music ของคุณ โปรดใช้รหัสยืนยัน (OTP) ด้านล่างนี้เพื่อตั้งรหัสผ่านใหม่:</p>
+          <p>เราได้รับคำขอรีเซ็ตรหัสผ่านสำหรับบัญชี StudyMusic ของคุณ โปรดใช้รหัสยืนยัน (OTP) ด้านล่างนี้เพื่อตั้งรหัสผ่านใหม่:</p>
           
           <div class="otp-box">
             <div class="otp-code">${otp}</div>
@@ -176,7 +176,7 @@ async function sendPasswordResetEmail(toEmail, username, otp) {
           </p>
         </div>
         <div class="footer">
-          &copy; ${new Date().getFullYear()} Orange Music. สงวนลิขสิทธิ์ทั้งหมดเพื่อการศึกษา<br>
+          &copy; ${new Date().getFullYear()} StudyMusic. เว็บไซต์ฟังเพลงฟรีออนไลน์<br>
           อีเมลนี้ถูกส่งจากระบบอัตโนมัติ กรุณาอย่าตอบกลับ
         </div>
       </div>
@@ -219,7 +219,7 @@ async function sendPasswordResetEmail(toEmail, username, otp) {
     const info = await mailTransporter.sendMail({
       from: fromAddress,
       to: toEmail,
-      subject: `[Orange Music] รหัสยืนยันตั้งรหัสผ่านใหม่: ${otp}`,
+      subject: `[StudyMusic] รหัสยืนยันตั้งรหัสผ่านใหม่: ${otp}`,
       text: `รหัสยืนยันสำหรับตั้งรหัสผ่านใหม่ของคุณคือ: ${otp} (มีอายุ 15 นาที)`,
       html: htmlContent,
     });

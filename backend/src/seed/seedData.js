@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 async function initDatabase() {
-  console.log('🔄 กำลังเตรียมโครงสร้างฐานข้อมูล Orange Music...');
+  console.log('🔄 กำลังเตรียมโครงสร้างฐานข้อมูล StudyMusic...');
 
   // 1. สร้างตารางทั้งหมด (รวมฟิลด์สถานะการอนุมัติ)
   await db.exec(`
@@ -194,7 +194,7 @@ async function initDatabase() {
     const adminResult = await db.run(`
       INSERT INTO users (username, email, password_hash, full_name, role, avatar)
       VALUES (?, ?, ?, ?, 'admin', ?)
-    `, ['admin', 'admin@orange.music', adminPassword, 'ผู้ดูแลระบบ ส้มมิวสิค', 'https://api.dicebear.com/7.x/bottts/svg?seed=orangeAdmin']);
+    `, ['admin', 'admin@orange.music', adminPassword, 'ผู้ดูแลระบบ StudyMusic', 'https://api.dicebear.com/7.x/bottts/svg?seed=orangeAdmin']);
 
     const uploaderResult = await db.run(`
       INSERT INTO users (username, email, password_hash, full_name, role, avatar)

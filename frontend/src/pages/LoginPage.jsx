@@ -37,7 +37,7 @@ export default function LoginPage() {
           <div className="flex justify-center">
             <OrangeLogo size={42} />
           </div>
-          <h1 className="text-2xl font-black text-white tracking-tight">เข้าสู่ระบบ Orange Music</h1>
+          <h1 className="text-2xl font-black text-white tracking-tight">เข้าสู่ระบบ StudyMusic</h1>
           <p className="text-xs text-text-sub">
             เพลิดเพลินกับเสียงดนตรีเพื่อการศึกษาได้ไม่จำกัด ฟรี 100%
           </p>

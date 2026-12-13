@@ -56,7 +56,7 @@ export function AuthProvider({ children }) {
         localStorage.setItem('orange_music_token', res.token);
         setToken(res.token);
         setUser(res.user);
-        showToast(res.message || 'สมัครสมาชิกสำเร็จ ยินดีต้อนรับสู่ Orange Music!', 'success');
+        showToast(res.message || 'สมัครสมาชิกสำเร็จ ยินดีต้อนรับสู่ StudyMusic!', 'success');
         return { success: true, user: res.user };
       }
       return { success: false, message: res.message };

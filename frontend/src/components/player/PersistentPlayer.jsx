@@ -64,7 +64,7 @@ export default function PersistentPlayer() {
               🍊
             </div>
             <div className="min-w-0">
-              <p className="font-semibold text-white truncate text-xs sm:text-sm">ยินดีต้อนรับสู่ Orange Music</p>
+              <p className="font-semibold text-white truncate text-xs sm:text-sm">ยินดีต้อนรับสู่ StudyMusic</p>
               <p className="text-[10px] sm:text-[11px] text-text-muted truncate">เลือกเพลงที่คุณชื่นชอบเพื่อเริ่มฟังฟรีได้ทันที</p>
             </div>
           </div>

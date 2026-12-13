@@ -60,7 +60,7 @@ export default function AdminDashboard() {
         <div>
           <div className="inline-flex items-center space-x-1 text-xs font-bold text-red-400 bg-red-950/30 px-3 py-1 rounded-full border border-red-500/30 uppercase tracking-wider mb-2">
             <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Orange Music Administrator System</span>
+            <span>StudyMusic Administrator System</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
             รายงานสรุปข้อมูลและสถิติภาพรวม

@@ -49,14 +49,11 @@ export default function OrangeLogo({ className = 'h-9', showText = true, size = 
         <div className="flex flex-col">
           <div className="flex items-center space-x-1 whitespace-nowrap">
             <span className="font-bold tracking-tight text-base sm:text-lg text-white font-sans group-hover:text-orange-400 transition-colors">
-              Orange<span className="text-orange-500">Music</span>
-            </span>
-            <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider bg-orange-500/20 text-orange-400 px-1.5 py-0.5 rounded-full border border-orange-500/30">
-              ส้ม
+              Study<span className="text-orange-500">Music</span>
             </span>
           </div>
           <span className="text-[10px] text-text-muted -mt-1 hidden sm:block">
-            ฟังฟรีเพื่อการเรียนรู้
+            เว็บไซต์ฟังเพลงฟรีออนไลน์
           </span>
         </div>
       )}
