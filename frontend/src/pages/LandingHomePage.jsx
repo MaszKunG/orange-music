@@ -71,7 +71,7 @@ export default function LandingHomePage() {
   return (
     <div className="space-y-10 pb-20">
       {/* 1. Hero Section: Dark Immersive Theme + Vibrant Orange Glow */}
-      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#241305] via-dark-surface to-dark-base border border-orange-500/30 p-4 sm:p-8 lg:p-12 shadow-dialog">
+      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#1F1F1F] via-dark-surface to-dark-base border border-orange-500/30 p-4 sm:p-8 lg:p-12 shadow-dialog">
         {/* แสงเรืองแสงสีส้มแบบ Ambient Glow ด้านหลัง */}
         <div className="absolute -top-24 -right-24 w-72 sm:w-96 h-72 sm:h-96 bg-orange-500/20 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-24 w-60 sm:w-80 h-60 sm:h-80 bg-orange-600/15 rounded-full blur-3xl pointer-events-none" />
@@ -86,7 +86,7 @@ export default function LandingHomePage() {
 
             <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-tight">
               สดใสทุกจังหวะ <br className="hidden sm:inline" />
-              ไปกับ <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-orange-500 to-amber-300">StudyMusic</span> 🎧
+              ไปกับ <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-orange-500 to-orange-300">StudyMusic</span> 🎧
             </h1>
 
             <p className="text-text-sub text-xs sm:text-sm md:text-base leading-relaxed max-w-xl">

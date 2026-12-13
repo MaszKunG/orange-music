@@ -12,17 +12,17 @@ export default {
           50: '#FFF7ED',
           100: '#FFEDD5',
           200: '#FED7AA',
-          300: 'var(--theme-accent-light, #FFA42B)',
-          400: 'rgb(var(--theme-accent-hover-rgb, 255 154 60) / <alpha-value>)',
-          500: 'rgb(var(--theme-accent-rgb, 255 122 0) / <alpha-value>)', // Dynamic Theme Accent
-          600: 'rgb(var(--theme-accent-dark-rgb, 224 105 0) / <alpha-value>)',
+          300: 'var(--theme-accent-light, #F5F5F5)',
+          400: 'rgb(var(--theme-accent-hover-rgb, 229 229 229) / <alpha-value>)',
+          500: 'rgb(var(--theme-accent-rgb, 255 255 255) / <alpha-value>)', // Dynamic Theme Accent
+          600: 'rgb(var(--theme-accent-dark-rgb, 212 212 212) / <alpha-value>)',
           700: '#C2410C',
           800: '#9A3412',
           900: '#7C2D12',
-          DEFAULT: 'rgb(var(--theme-accent-rgb, 255 122 0) / <alpha-value>)',
-          light: 'var(--theme-accent-hover, #FF9A3C)',
-          glow: 'var(--theme-accent-glow, #FFA42B)',
-          dark: 'var(--theme-accent-dark, #E06900)'
+          DEFAULT: 'rgb(var(--theme-accent-rgb, 255 255 255) / <alpha-value>)',
+          light: 'var(--theme-accent-hover, #E5E5E5)',
+          glow: 'var(--theme-accent-glow, rgba(255, 255, 255, 0.3))',
+          dark: 'var(--theme-accent-dark, #D4D4D4)'
         },
         dark: {
           base: '#121212',     // Level 0 Base background

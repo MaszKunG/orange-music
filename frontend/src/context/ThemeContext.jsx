@@ -8,6 +8,20 @@ import {
 
 export const THEME_COLORS = [
   {
+    id: 'monochrome',
+    name: 'ขาวดำมินิมอล (Monochrome B&W)',
+    accent: '#FFFFFF',
+    hover: '#E5E5E5',
+    light: '#F5F5F5',
+    dark: '#D4D4D4',
+    rgb: '255 255 255',
+    hoverRgb: '229 229 229',
+    darkRgb: '212 212 212',
+    glow: 'rgba(255, 255, 255, 0.3)',
+    glowSm: 'rgba(255, 255, 255, 0.2)',
+    emoji: '🤍'
+  },
+  {
     id: 'orange',
     name: 'ส้มคลาสสิก (Classic Orange)',
     accent: '#FF7A00',
@@ -163,7 +177,7 @@ const ThemeContext = createContext();
 
 export function ThemeProvider({ children }) {
   const [themeId, setThemeId] = useState(() => {
-    return localStorage.getItem('orange_music_theme') || 'orange';
+    return localStorage.getItem('studymusic_theme') || 'monochrome';
   });
 
   const [wallpaperId, setWallpaperId] = useState(() => {
@@ -216,7 +230,7 @@ export function ThemeProvider({ children }) {
     root.style.setProperty('--theme-accent-glow', currentTheme.glow);
     root.style.setProperty('--theme-accent-glow-sm', currentTheme.glowSm);
 
-    localStorage.setItem('orange_music_theme', currentTheme.id);
+    localStorage.setItem('studymusic_theme', currentTheme.id);
   }, [currentTheme]);
 
   // บันทึก Wallpaper เมื่อมีการเปลี่ยนแปลง
@@ -252,7 +266,7 @@ export function ThemeProvider({ children }) {
   };
 
   const resetToDefault = () => {
-    setThemeId('orange');
+    setThemeId('monochrome');
     setWallpaperId('default');
     setOverlayOpacity(80);
   };
