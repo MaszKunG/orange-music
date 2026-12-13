@@ -60,8 +60,8 @@ export default function PersistentPlayer() {
         <YouTubePlayer />
         <footer className="fixed bottom-0 left-0 right-0 z-40 bg-dark-surface/95 backdrop-blur-lg border-t border-dark-border px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between text-xs text-text-sub w-full">
           <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-dark-card flex items-center justify-center text-orange-500 flex-shrink-0 text-base sm:text-lg">
-              🍊
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-dark-card flex items-center justify-center flex-shrink-0 p-1">
+              <img src="/logo.png" alt="StudyMusic" className="w-full h-full object-contain" />
             </div>
             <div className="min-w-0">
               <p className="font-semibold text-white truncate text-xs sm:text-sm">ยินดีต้อนรับสู่ StudyMusic</p>
