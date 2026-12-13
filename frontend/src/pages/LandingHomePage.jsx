@@ -71,7 +71,7 @@ export default function LandingHomePage() {
   return (
     <div className="space-y-10 pb-20">
       {/* 1. Hero Section: Dark Immersive Theme + Vibrant Orange Glow */}
-      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#1A1A1A] via-dark-surface to-dark-base border border-orange-500/20 p-4 sm:p-8 lg:p-12 shadow-dialog">
+      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#0B1528] via-dark-surface to-dark-base border border-orange-500/25 p-4 sm:p-8 lg:p-12 shadow-dialog">
         {/* แสงเรืองแสงแบบ Ambient Glow บางๆ ด้านหลัง */}
         <div className="absolute -top-24 -right-24 w-72 sm:w-96 h-72 sm:h-96 bg-orange-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-24 w-60 sm:w-80 h-60 sm:h-80 bg-orange-600/5 rounded-full blur-3xl pointer-events-none" />

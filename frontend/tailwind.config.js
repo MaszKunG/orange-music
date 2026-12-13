@@ -12,17 +12,17 @@ export default {
           50: '#FFF7ED',
           100: '#FFEDD5',
           200: '#FED7AA',
-          300: 'var(--theme-accent-light, #E4E4E7)',
-          400: 'rgb(var(--theme-accent-hover-rgb, 212 212 216) / <alpha-value>)',
-          500: 'rgb(var(--theme-accent-rgb, 161 161 170) / <alpha-value>)', // Dynamic Theme Accent
-          600: 'rgb(var(--theme-accent-dark-rgb, 113 113 122) / <alpha-value>)',
+          300: 'var(--theme-accent-light, #93C5FD)',
+          400: 'rgb(var(--theme-accent-hover-rgb, 96 165 250) / <alpha-value>)',
+          500: 'rgb(var(--theme-accent-rgb, 59 130 246) / <alpha-value>)', // Dynamic Theme Accent
+          600: 'rgb(var(--theme-accent-dark-rgb, 29 78 216) / <alpha-value>)',
           700: '#C2410C',
           800: '#9A3412',
           900: '#7C2D12',
-          DEFAULT: 'rgb(var(--theme-accent-rgb, 161 161 170) / <alpha-value>)',
-          light: 'var(--theme-accent-hover, #D4D4D8)',
-          glow: 'var(--theme-accent-glow, rgba(255, 255, 255, 0.08))',
-          dark: 'var(--theme-accent-dark, #71717A)'
+          DEFAULT: 'rgb(var(--theme-accent-rgb, 59 130 246) / <alpha-value>)',
+          light: 'var(--theme-accent-hover, #60A5FA)',
+          glow: 'var(--theme-accent-glow, rgba(59, 130, 246, 0.35))',
+          dark: 'var(--theme-accent-dark, #1D4ED8)'
         },
         dark: {
           base: '#121212',     // Level 0 Base background
