@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = require('../middlewares/authMiddleware');
 const { saveUploadedFile } = require('../services/storageService');
 const { sendPasswordResetEmail } = require('../services/emailService');
+const { generateNextUserId } = require('../utils/userIdHelper');
 
 // สมัครสมาชิก (เฉพาะบทบาท 'user' หรือ 'uploader')
 async function register(req, res) {
@@ -33,7 +34,7 @@ async function register(req, res) {
 
     // ตรวจสอบชื่อผู้ใช้และอีเมลซ้ำ
     const existing = await db.get(
-      `SELECT id, username, email FROM users WHERE username = ? OR email = ?`,
+      `SELECT user_id, username, email FROM users WHERE username = ? OR email = ?`,
       [username.trim(), email.trim().toLowerCase()]
     );
 
@@ -46,22 +47,23 @@ async function register(req, res) {
 
     const password_hash = await bcrypt.hash(password, 10);
     const defaultAvatar = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(username)}`;
+    const newUserId = await generateNextUserId(db);
 
-    const result = await db.run(
-      `INSERT INTO users (username, email, password_hash, full_name, role, avatar)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [username.trim(), email.trim().toLowerCase(), password_hash, displayName, assignedRole, defaultAvatar]
+    await db.run(
+      `INSERT INTO users (user_id, username, email, password_hash, full_name, role, avatar)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [newUserId, username.trim(), email.trim().toLowerCase(), password_hash, displayName, assignedRole, defaultAvatar]
     );
 
     const token = jwt.sign(
-      { id: result.id, role: assignedRole, username: username.trim() },
+      { id: newUserId, role: assignedRole, username: username.trim() },
       JWT_SECRET,
       { expiresIn: '7d' }
     );
 
     const newUser = await db.get(
-      `SELECT id, username, email, full_name, role, avatar, created_at FROM users WHERE id = ?`,
-      [result.id]
+      `SELECT user_id, user_id AS id, username, email, full_name, role, avatar, created_at FROM users WHERE user_id = ?`,
+      [newUserId]
     );
 
     return res.status(201).json({
@@ -101,13 +103,14 @@ async function login(req, res) {
     }
 
     const token = jwt.sign(
-      { id: user.id, role: user.role, username: user.username },
+      { id: user.user_id, role: user.role, username: user.username },
       JWT_SECRET,
       { expiresIn: '7d' }
     );
 
     const userInfo = {
-      id: user.id,
+      id: user.user_id,
+      user_id: user.user_id,
       username: user.username,
       email: user.email,
       full_name: user.full_name,
@@ -142,7 +145,7 @@ async function updateProfile(req, res) {
     const userId = req.user.id;
     const { full_name, avatar, current_password, new_password } = req.body;
 
-    const user = await db.get(`SELECT * FROM users WHERE id = ?`, [userId]);
+    const user = await db.get(`SELECT * FROM users WHERE user_id = ?`, [userId]);
     if (!user) {
       return res.status(404).json({ success: false, message: 'ไม่พบผู้ใช้งาน' });
     }
@@ -174,12 +177,12 @@ async function updateProfile(req, res) {
     }
 
     await db.run(
-      `UPDATE users SET full_name = ?, avatar = ?, password_hash = ? WHERE id = ?`,
+      `UPDATE users SET full_name = ?, avatar = ?, password_hash = ? WHERE user_id = ?`,
       [updatedFullName, updatedAvatar, updatedPasswordHash, userId]
     );
 
     const updatedUser = await db.get(
-      `SELECT id, username, email, full_name, role, avatar, created_at FROM users WHERE id = ?`,
+      `SELECT user_id, user_id AS id, username, email, full_name, role, avatar, created_at FROM users WHERE user_id = ?`,
       [userId]
     );
 
@@ -207,7 +210,7 @@ async function forgotPassword(req, res) {
 
     // ค้นหาผู้ใช้จากอีเมล
     const user = await db.get(
-      `SELECT id, username, email FROM users WHERE LOWER(email) = ?`,
+      `SELECT user_id, username, email FROM users WHERE LOWER(email) = ?`,
       [cleanEmail]
     );
 

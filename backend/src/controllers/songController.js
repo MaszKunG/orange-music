@@ -11,6 +11,11 @@ async function getAllSongs(req, res) {
     const currentUserId = currentUser ? currentUser.id : null;
     const isAdmin = currentUser && currentUser.role === 'admin';
 
+    const params = [];
+    if (currentUserId) {
+      params.push(currentUserId);
+    }
+
     let query = `
       SELECT 
         s.id, s.title, s.artist, s.category_id, s.uploader_id, s.description, 
@@ -19,20 +24,18 @@ async function getAllSongs(req, res) {
         c.name AS category_name,
         u.full_name AS uploader_name,
         (SELECT COUNT(*) FROM likes WHERE song_id = s.id) AS like_count,
-        ${currentUserId ? `(SELECT COUNT(*) FROM likes WHERE song_id = s.id AND user_id = ${parseInt(currentUserId)}) > 0` : '0'} AS is_liked
+        ${currentUserId ? `(SELECT COUNT(*) FROM likes WHERE song_id = s.id AND user_id = ?) > 0` : '0'} AS is_liked
       FROM songs s
       LEFT JOIN categories c ON s.category_id = c.id
-      LEFT JOIN users u ON s.uploader_id = u.id
+      LEFT JOIN users u ON s.uploader_id = u.user_id
       WHERE 1=1
     `;
-
-    const params = [];
 
     // กฎการแสดงผลตามสิทธิ์ (Security & Song Approval Rule)
     // 1) ถ้าเป็น Admin: สามารถดูได้ทุกสถานะ หรือกรองตาม status query
     // 2) ถ้าเป็นเจ้าของเพลง (uploader_id ตรงกับ user ที่ล็อกอิน): สามารถดูเพลงของตนเองได้ทุกสถานะ
     // 3) กรณีบุคคลทั่วไป / ผู้ใช้ทั่วไป: บังคับดูได้เฉพาะเพลง status = 'approved' เท่านั้น!
-    const isOwnerViewingOwnSongs = uploader_id && currentUserId && (parseInt(uploader_id) === currentUserId);
+    const isOwnerViewingOwnSongs = uploader_id && currentUserId && (String(uploader_id) === String(currentUserId));
 
     if (isAdmin) {
       if (status) {
@@ -100,18 +103,19 @@ async function getSongById(req, res) {
     const currentUserId = currentUser ? currentUser.id : null;
     const isAdmin = currentUser && currentUser.role === 'admin';
 
+    const songParams = currentUserId ? [currentUserId, songId] : [songId];
     const song = await db.get(`
       SELECT 
         s.*, 
         c.name AS category_name,
         u.full_name AS uploader_name,
         (SELECT COUNT(*) FROM likes WHERE song_id = s.id) AS like_count,
-        ${currentUserId ? `(SELECT COUNT(*) FROM likes WHERE song_id = s.id AND user_id = ${parseInt(currentUserId)}) > 0` : '0'} AS is_liked
+        ${currentUserId ? `(SELECT COUNT(*) FROM likes WHERE song_id = s.id AND user_id = ?) > 0` : '0'} AS is_liked
       FROM songs s
       LEFT JOIN categories c ON s.category_id = c.id
-      LEFT JOIN users u ON s.uploader_id = u.id
+      LEFT JOIN users u ON s.uploader_id = u.user_id
       WHERE s.id = ?
-    `, [songId]);
+    `, songParams);
 
     if (!song) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลงที่ต้องการ' });

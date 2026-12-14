@@ -1,5 +1,6 @@
 const db = require('../config/database');
 const bcrypt = require('bcryptjs');
+const { generateNextUserId, normalizeUserId } = require('../utils/userIdHelper');
 
 // 1. สรุปรายงานข้อมูลสถิติ (Admin Stats พร้อมจำนวนเพลงรออนุมัติ)
 async function getAdminStats(req, res) {
@@ -220,8 +221,8 @@ async function getAllUsers(req, res) {
     const { search, role } = req.query;
 
     let query = `
-      SELECT id, username, email, full_name, role, avatar, created_at,
-             (SELECT COUNT(*) FROM songs WHERE uploader_id = users.id) AS uploaded_songs_count
+      SELECT user_id, user_id AS id, username, email, full_name, role, avatar, created_at,
+             (SELECT COUNT(*) FROM songs WHERE uploader_id = users.user_id) AS uploaded_songs_count
       FROM users
       WHERE 1=1
     `;
@@ -271,7 +272,7 @@ async function createUserByAdmin(req, res) {
     }
 
     const existing = await db.get(
-      `SELECT id FROM users WHERE username = ? OR email = ?`,
+      `SELECT user_id FROM users WHERE username = ? OR email = ?`,
       [username.trim(), email.trim().toLowerCase()]
     );
     if (existing) {
@@ -281,16 +282,17 @@ async function createUserByAdmin(req, res) {
     const password_hash = await bcrypt.hash(password, 10);
     const defaultAvatar = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(username)}`;
     const displayName = full_name && full_name.trim() !== '' ? full_name.trim() : username.trim();
+    const newUserId = await generateNextUserId(db);
 
-    const result = await db.run(
-      `INSERT INTO users (username, email, password_hash, full_name, role, avatar)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [username.trim(), email.trim().toLowerCase(), password_hash, displayName, role, defaultAvatar]
+    await db.run(
+      `INSERT INTO users (user_id, username, email, password_hash, full_name, role, avatar)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [newUserId, username.trim(), email.trim().toLowerCase(), password_hash, displayName, role, defaultAvatar]
     );
 
     const newUser = await db.get(
-      `SELECT id, username, email, full_name, role, avatar, created_at FROM users WHERE id = ?`,
-      [result.id]
+      `SELECT user_id, user_id AS id, username, email, full_name, role, avatar, created_at FROM users WHERE user_id = ?`,
+      [newUserId]
     );
 
     return res.status(201).json({
@@ -307,10 +309,10 @@ async function createUserByAdmin(req, res) {
 // 7. แก้ไขข้อมูลผู้ใช้งานโดยแอดมิน
 async function updateUserByAdmin(req, res) {
   try {
-    const targetUserId = req.params.id;
+    const targetUserId = normalizeUserId(req.params.id);
     const { full_name, email, role, password } = req.body;
 
-    const user = await db.get(`SELECT * FROM users WHERE id = ?`, [targetUserId]);
+    const user = await db.get(`SELECT * FROM users WHERE user_id = ?`, [targetUserId]);
     if (!user) {
       return res.status(404).json({ success: false, message: 'ไม่พบผู้ใช้งานที่ต้องการแก้ไข' });
     }
@@ -345,19 +347,19 @@ async function updateUserByAdmin(req, res) {
     }
 
     if (email && email.trim().toLowerCase() !== user.email) {
-      const emailDup = await db.get(`SELECT id FROM users WHERE email = ? AND id != ?`, [updatedEmail, targetUserId]);
+      const emailDup = await db.get(`SELECT user_id FROM users WHERE email = ? AND user_id != ?`, [updatedEmail, targetUserId]);
       if (emailDup) {
         return res.status(400).json({ success: false, message: 'อีเมลนี้ถูกใช้งานโดยบัญชีอื่นแล้ว' });
       }
     }
 
     await db.run(
-      `UPDATE users SET full_name = ?, email = ?, role = ?, password_hash = ? WHERE id = ?`,
+      `UPDATE users SET full_name = ?, email = ?, role = ?, password_hash = ? WHERE user_id = ?`,
       [updatedFullName, updatedEmail, updatedRole, updatedPasswordHash, targetUserId]
     );
 
     const updated = await db.get(
-      `SELECT id, username, email, full_name, role, avatar, created_at FROM users WHERE id = ?`,
+      `SELECT user_id, user_id AS id, username, email, full_name, role, avatar, created_at FROM users WHERE user_id = ?`,
       [targetUserId]
     );
 
@@ -375,13 +377,13 @@ async function updateUserByAdmin(req, res) {
 // 8. ลบผู้ใช้งาน (ห้ามลบตัวเอง)
 async function deleteUserByAdmin(req, res) {
   try {
-    const targetUserId = parseInt(req.params.id);
+    const targetUserId = normalizeUserId(req.params.id);
 
     if (targetUserId === req.user.id) {
       return res.status(400).json({ success: false, message: 'ไม่อนุญาตให้ลบบัญชีของตนเอง' });
     }
 
-    const user = await db.get(`SELECT id, username FROM users WHERE id = ?`, [targetUserId]);
+    const user = await db.get(`SELECT user_id, username FROM users WHERE user_id = ?`, [targetUserId]);
     if (!user) {
       return res.status(404).json({ success: false, message: 'ไม่พบผู้ใช้งานที่ต้องการลบ' });
     }
@@ -393,7 +395,7 @@ async function deleteUserByAdmin(req, res) {
       });
     }
 
-    await db.run(`DELETE FROM users WHERE id = ?`, [targetUserId]);
+    await db.run(`DELETE FROM users WHERE user_id = ?`, [targetUserId]);
 
     return res.json({
       success: true,

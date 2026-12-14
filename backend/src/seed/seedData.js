@@ -2,6 +2,7 @@ const db = require('../config/database');
 const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
+const { generateNextUserId } = require('../utils/userIdHelper');
 
 async function initDatabase() {
   console.log('🔄 กำลังเตรียมโครงสร้างฐานข้อมูล StudyMusic...');
@@ -9,7 +10,7 @@ async function initDatabase() {
   // 1. สร้างตารางทั้งหมด (รวมฟิลด์สถานะการอนุมัติ)
   await db.exec(`
     CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT PRIMARY KEY,
       username TEXT UNIQUE NOT NULL,
       email TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
@@ -30,28 +31,28 @@ async function initDatabase() {
       title TEXT NOT NULL,
       artist TEXT NOT NULL,
       category_id INTEGER,
-      uploader_id INTEGER,
+      uploader_id TEXT,
       description TEXT,
       lyrics TEXT,
       audio_path TEXT NOT NULL,
       cover_path TEXT,
       play_count INTEGER DEFAULT 0,
       status TEXT CHECK(status IN ('pending', 'approved', 'rejected')) NOT NULL DEFAULT 'pending',
-      reviewed_by INTEGER,
+      reviewed_by TEXT,
       reviewed_at DATETIME,
       reject_reason TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
-      FOREIGN KEY (uploader_id) REFERENCES users(id) ON DELETE CASCADE,
-      FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
+      FOREIGN KEY (uploader_id) REFERENCES users(user_id) ON DELETE CASCADE,
+      FOREIGN KEY (reviewed_by) REFERENCES users(user_id) ON DELETE SET NULL
     );
 
     CREATE TABLE IF NOT EXISTS playlists (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL,
+      user_id TEXT NOT NULL,
       name TEXT NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS playlist_songs (
@@ -64,23 +65,23 @@ async function initDatabase() {
     );
 
     CREATE TABLE IF NOT EXISTS likes (
-      user_id INTEGER NOT NULL,
+      user_id TEXT NOT NULL,
       song_id INTEGER NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (user_id, song_id),
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
       FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS notifications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL,
+      user_id TEXT NOT NULL,
       title TEXT NOT NULL,
       message TEXT NOT NULL,
       song_id INTEGER,
       is_read INTEGER DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
       FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
     );
 
@@ -139,6 +140,130 @@ async function initDatabase() {
     console.warn('Migration note:', migErr.message);
   }
 
+  // Migration: เปลี่ยน users.id (ตัวเลข) เป็น users.user_id (USER01, USER02, ...) พร้อมอัปเดต Foreign Keys
+  try {
+    const userTableInfo = await db.all(`PRAGMA table_info(users)`);
+    const userCols = userTableInfo.map(c => c.name);
+    if (userCols.includes('id') && !userCols.includes('user_id')) {
+      console.log('🔄 กำลังอัปเกรดตาราง users: เปลี่ยน id เป็น user_id (USER01, USER02, ...)');
+      await db.exec(`
+        PRAGMA foreign_keys = OFF;
+
+        CREATE TABLE users_new (
+          user_id TEXT PRIMARY KEY,
+          username TEXT UNIQUE NOT NULL,
+          email TEXT UNIQUE NOT NULL,
+          password_hash TEXT NOT NULL,
+          full_name TEXT NOT NULL,
+          role TEXT CHECK(role IN ('admin', 'uploader', 'user')) NOT NULL DEFAULT 'user',
+          avatar TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        INSERT INTO users_new (user_id, username, email, password_hash, full_name, role, avatar, created_at)
+        SELECT
+          CASE WHEN id < 10 THEN 'USER0' || id ELSE 'USER' || id END,
+          username, email, password_hash, full_name, role, avatar, created_at
+        FROM users;
+
+        CREATE TABLE songs_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          title TEXT NOT NULL,
+          artist TEXT NOT NULL,
+          category_id INTEGER,
+          uploader_id TEXT,
+          description TEXT,
+          lyrics TEXT,
+          audio_path TEXT NOT NULL,
+          cover_path TEXT,
+          play_count INTEGER DEFAULT 0,
+          status TEXT CHECK(status IN ('pending', 'approved', 'rejected')) NOT NULL DEFAULT 'pending',
+          reviewed_by TEXT,
+          reviewed_at DATETIME,
+          reject_reason TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          youtube_id TEXT,
+          source_type TEXT DEFAULT 'file',
+          language TEXT DEFAULT NULL,
+          FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
+          FOREIGN KEY (uploader_id) REFERENCES users(user_id) ON DELETE CASCADE,
+          FOREIGN KEY (reviewed_by) REFERENCES users(user_id) ON DELETE SET NULL
+        );
+
+        INSERT INTO songs_new (
+          id, title, artist, category_id, uploader_id, description, lyrics,
+          audio_path, cover_path, play_count, status, reviewed_by, reviewed_at,
+          reject_reason, created_at, youtube_id, source_type, language
+        )
+        SELECT
+          id, title, artist, category_id,
+          CASE WHEN uploader_id IS NOT NULL THEN (CASE WHEN uploader_id < 10 THEN 'USER0' || uploader_id ELSE 'USER' || uploader_id END) ELSE NULL END,
+          description, lyrics, audio_path, cover_path, play_count, status,
+          CASE WHEN reviewed_by IS NOT NULL THEN (CASE WHEN reviewed_by < 10 THEN 'USER0' || reviewed_by ELSE 'USER' || reviewed_by END) ELSE NULL END,
+          reviewed_at, reject_reason, created_at, youtube_id, source_type, language
+        FROM songs;
+
+        CREATE TABLE playlists_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+        );
+
+        INSERT INTO playlists_new (id, user_id, name, created_at)
+        SELECT id, CASE WHEN user_id < 10 THEN 'USER0' || user_id ELSE 'USER' || user_id END, name, created_at
+        FROM playlists;
+
+        CREATE TABLE likes_new (
+          user_id TEXT NOT NULL,
+          song_id INTEGER NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (user_id, song_id),
+          FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+          FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
+        );
+
+        INSERT INTO likes_new (user_id, song_id, created_at)
+        SELECT CASE WHEN user_id < 10 THEN 'USER0' || user_id ELSE 'USER' || user_id END, song_id, created_at
+        FROM likes;
+
+        CREATE TABLE notifications_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          message TEXT NOT NULL,
+          song_id INTEGER,
+          is_read INTEGER DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+          FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
+        );
+
+        INSERT INTO notifications_new (id, user_id, title, message, song_id, is_read, created_at)
+        SELECT id, CASE WHEN user_id < 10 THEN 'USER0' || user_id ELSE 'USER' || user_id END, title, message, song_id, is_read, created_at
+        FROM notifications;
+
+        DROP TABLE notifications;
+        DROP TABLE likes;
+        DROP TABLE playlists;
+        DROP TABLE songs;
+        DROP TABLE users;
+
+        ALTER TABLE users_new RENAME TO users;
+        ALTER TABLE songs_new RENAME TO songs;
+        ALTER TABLE playlists_new RENAME TO playlists;
+        ALTER TABLE likes_new RENAME TO likes;
+        ALTER TABLE notifications_new RENAME TO notifications;
+
+        PRAGMA foreign_keys = ON;
+      `);
+      console.log('✅ อัปเกรดตาราง users เป็น user_id (USER01, USER02, ...) สำเร็จ!');
+    }
+  } catch (userMigErr) {
+    console.error('❌ Migration user_id error:', userMigErr.message);
+  }
+
   console.log('✅ ตารางฐานข้อมูลพร้อมใช้งาน');
 
   // ซ่อมแซมรูปภาพปกที่เป็น Dead Links จาก Unsplash ให้อัปเดตเป็นภาพที่ใช้งานได้ถาวร
@@ -159,20 +284,21 @@ async function initDatabase() {
 
   // แต่งตั้งบัญชี Masz เป็น Admin และปรับให้เฉพาะ Masz เท่านั้นที่เป็น Admin เริ่มต้น
   try {
-    const maszUser = await db.get(`SELECT id, role FROM users WHERE LOWER(username) = 'masz'`);
+    const maszUser = await db.get(`SELECT user_id, role FROM users WHERE LOWER(username) = 'masz'`);
     if (maszUser) {
       if (maszUser.role !== 'admin') {
-        await db.run(`UPDATE users SET role = 'admin' WHERE id = ?`, [maszUser.id]);
+        await db.run(`UPDATE users SET role = 'admin' WHERE user_id = ?`, [maszUser.user_id]);
         console.log('👑 อัปเดตยศ Masz เป็น Admin เรียบร้อย');
       }
     } else {
       // สร้างบัญชี Masz ขึ้นเป็น Admin สูงสุด
       const maszPassword = await bcrypt.hash('masz1234', 10);
+      const maszUserId = await generateNextUserId(db);
       await db.run(`
-        INSERT INTO users (username, email, password_hash, full_name, role, avatar)
-        VALUES (?, ?, ?, ?, 'admin', ?)
-      `, ['Masz', 'masz@orange.music', maszPassword, 'Masz', 'https://api.dicebear.com/7.x/bottts/svg?seed=MaszAdmin']);
-      console.log('👑 แต่งตั้งบัญชี Masz เป็น Admin เรียบร้อย (username: Masz)');
+        INSERT INTO users (user_id, username, email, password_hash, full_name, role, avatar)
+        VALUES (?, ?, ?, ?, ?, 'admin', ?)
+      `, [maszUserId, 'Masz', 'masz@orange.music', maszPassword, 'Masz', 'https://api.dicebear.com/7.x/bottts/svg?seed=MaszAdmin']);
+      console.log(`👑 แต่งตั้งบัญชี Masz เป็น Admin เรียบร้อย (${maszUserId}, username: Masz)`);
     }
 
     // ปรับลดบทบาทบัญชีเดโม 'admin' เดิมให้เป็น 'user' ทั่วไป เพื่อให้เฉพาะ Masz เป็น Admin
@@ -182,7 +308,7 @@ async function initDatabase() {
   }
 
   // ตรวจสอบว่ามีผู้ใช้แอดมินหรือยัง
-  const existingAdmin = await db.get(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`);
+  const existingAdmin = await db.get(`SELECT user_id FROM users WHERE role = 'admin' LIMIT 1`);
   if (!existingAdmin) {
     console.log('🌱 กำลังเริ่มต้น Seed ข้อมูลระบบ...');
 
@@ -191,20 +317,26 @@ async function initDatabase() {
     const uploaderPassword = await bcrypt.hash('uploader1234', 10);
     const userPassword = await bcrypt.hash('user1234', 10);
 
-    const adminResult = await db.run(`
-      INSERT INTO users (username, email, password_hash, full_name, role, avatar)
-      VALUES (?, ?, ?, ?, 'admin', ?)
-    `, ['admin', 'admin@orange.music', adminPassword, 'ผู้ดูแลระบบ StudyMusic', 'https://api.dicebear.com/7.x/bottts/svg?seed=orangeAdmin']);
+    const adminId = await generateNextUserId(db);
+    await db.run(`
+      INSERT INTO users (user_id, username, email, password_hash, full_name, role, avatar)
+      VALUES (?, ?, ?, ?, ?, 'admin', ?)
+    `, [adminId, 'admin', 'admin@orange.music', adminPassword, 'ผู้ดูแลระบบ StudyMusic', 'https://api.dicebear.com/7.x/bottts/svg?seed=orangeAdmin']);
+    const adminResult = { id: adminId };
 
-    const uploaderResult = await db.run(`
-      INSERT INTO users (username, email, password_hash, full_name, role, avatar)
-      VALUES (?, ?, ?, ?, 'uploader', ?)
-    `, ['uploader_som', 'uploader@orange.music', uploaderPassword, 'ส้มจี๊ด สตูดิโอ (ศิลปินอิสระ)', 'https://api.dicebear.com/7.x/bottts/svg?seed=orangeUploader']);
+    const uploaderId = await generateNextUserId(db);
+    await db.run(`
+      INSERT INTO users (user_id, username, email, password_hash, full_name, role, avatar)
+      VALUES (?, ?, ?, ?, ?, 'uploader', ?)
+    `, [uploaderId, 'uploader_som', 'uploader@orange.music', uploaderPassword, 'ส้มจี๊ด สตูดิโอ (ศิลปินอิสระ)', 'https://api.dicebear.com/7.x/bottts/svg?seed=orangeUploader']);
+    const uploaderResult = { id: uploaderId };
 
-    const userResult = await db.run(`
-      INSERT INTO users (username, email, password_hash, full_name, role, avatar)
-      VALUES (?, ?, ?, ?, 'user', ?)
-    `, ['student_som', 'student@orange.music', userPassword, 'น้องส้ม นิสิตจุฬาฯ', 'https://api.dicebear.com/7.x/bottts/svg?seed=orangeStudent']);
+    const studentId = await generateNextUserId(db);
+    await db.run(`
+      INSERT INTO users (user_id, username, email, password_hash, full_name, role, avatar)
+      VALUES (?, ?, ?, ?, ?, 'user', ?)
+    `, [studentId, 'student_som', 'student@orange.music', userPassword, 'น้องส้ม นิสิตจุฬาฯ', 'https://api.dicebear.com/7.x/bottts/svg?seed=orangeStudent']);
+    const userResult = { id: studentId };
 
     // 3. สร้างหมวดหมู่ตัวอย่าง (รวมหมวดเพลงไทยและเพลงสากล)
     const categories = [

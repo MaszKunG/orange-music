@@ -37,7 +37,7 @@ async function getPlaylistById(req, res) {
     const playlist = await db.get(`
       SELECT p.*, u.full_name AS creator_name
       FROM playlists p
-      JOIN users u ON p.user_id = u.id
+      JOIN users u ON p.user_id = u.user_id
       WHERE p.id = ?
     `, [playlistId]);
 

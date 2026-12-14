@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const db = require('../config/database');
+const { normalizeUserId } = require('../utils/userIdHelper');
 require('dotenv').config();
 
 const JWT_SECRET = process.env.JWT_SECRET || 'orange_music_super_secret_jwt_key_2026';
@@ -15,7 +16,8 @@ async function authenticateToken(req, res, next) {
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
-    const user = await db.get(`SELECT id, username, email, full_name, role, avatar, created_at FROM users WHERE id = ?`, [decoded.id]);
+    const lookupId = normalizeUserId(decoded.id);
+    const user = await db.get(`SELECT user_id, user_id AS id, username, email, full_name, role, avatar, created_at FROM users WHERE user_id = ?`, [lookupId]);
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้งานในระบบ' });
@@ -40,7 +42,8 @@ async function optionalToken(req, res, next) {
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
-    const user = await db.get(`SELECT id, username, email, full_name, role, avatar FROM users WHERE id = ?`, [decoded.id]);
+    const lookupId = normalizeUserId(decoded.id);
+    const user = await db.get(`SELECT user_id, user_id AS id, username, email, full_name, role, avatar FROM users WHERE user_id = ?`, [lookupId]);
     req.user = user || null;
   } catch (err) {
     req.user = null;
