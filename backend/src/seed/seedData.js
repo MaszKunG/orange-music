@@ -2,7 +2,7 @@ const db = require('../config/database');
 const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
-const { generateNextUserId, generateNextCategoryId, generateNextSongId, generateNextPlaylistId } = require('../utils/userIdHelper');
+const { generateNextUserId, generateNextCategoryId, generateNextSongId, generateNextPlaylistId, generateNextPasswordResetId, generateNextNotificationId } = require('../utils/userIdHelper');
 
 async function initDatabase() {
   console.log('🔄 กำลังเตรียมโครงสร้างฐานข้อมูล StudyMusic...');
@@ -74,7 +74,7 @@ async function initDatabase() {
     );
 
     CREATE TABLE IF NOT EXISTS notifications (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      notification_id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
       title TEXT NOT NULL,
       message TEXT NOT NULL,
@@ -599,6 +599,48 @@ async function initDatabase() {
     console.error('❌ Migration passwordreset_id error:', prMigErr.message);
   }
 
+  // Migration: เปลี่ยน notifications.id (ตัวเลข) เป็น notifications.notification_id (NT001, NT002, ...)
+  try {
+    const ntTableInfo = await db.all(`PRAGMA table_info(notifications)`);
+    const ntCols = ntTableInfo.map(c => c.name);
+    if (ntCols.includes('id') && !ntCols.includes('notification_id')) {
+      console.log('🔄 กำลังอัปเกรดตาราง notifications: เปลี่ยน id เป็น notification_id (NT001, NT002, ...)');
+      await db.exec(`
+        PRAGMA foreign_keys = OFF;
+
+        CREATE TABLE notifications_id_new (
+          notification_id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          message TEXT NOT NULL,
+          song_id TEXT,
+          is_read INTEGER DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+          FOREIGN KEY (song_id) REFERENCES songs(song_id) ON DELETE CASCADE
+        );
+
+        INSERT INTO notifications_id_new (notification_id, user_id, title, message, song_id, is_read, created_at)
+        SELECT
+          CASE
+            WHEN id < 10 THEN 'NT00' || id
+            WHEN id < 100 THEN 'NT0' || id
+            ELSE 'NT' || id
+          END,
+          user_id, title, message, song_id, is_read, created_at
+        FROM notifications;
+
+        DROP TABLE notifications;
+        ALTER TABLE notifications_id_new RENAME TO notifications;
+
+        PRAGMA foreign_keys = ON;
+      `);
+      console.log('✅ อัปเกรดตาราง notifications เป็น notification_id (NT001, NT002, ...) สำเร็จ!');
+    }
+  } catch (ntMigErr) {
+    console.error('❌ Migration notification_id error:', ntMigErr.message);
+  }
+
   console.log('✅ ตารางฐานข้อมูลพร้อมใช้งาน');
 
   // ซ่อมแซมรูปภาพปกที่เป็น Dead Links จาก Unsplash ให้อัปเดตเป็นภาพที่ใช้งานได้ถาวร
@@ -877,20 +919,24 @@ async function initDatabase() {
     await db.run(`INSERT INTO likes (user_id, song_id) VALUES (?, ?)`, [userResult.id, songIds[1]]);
 
     // 8. Seed Notification แจ้งเตือนผู้อัปโหลด
+    const notifId1 = await generateNextNotificationId(db);
     await db.run(`
-      INSERT INTO notifications (user_id, title, message, song_id, is_read)
-      VALUES (?, ?, ?, ?, 0)
+      INSERT INTO notifications (notification_id, user_id, title, message, song_id, is_read)
+      VALUES (?, ?, ?, ?, ?, 0)
     `, [
+      notifId1,
       uploaderResult.id,
       'ผลการตรวจสอบเพลง: ฝนพรำที่ป้ายรถเมล์หน้ามอ',
       'เพลงของคุณไม่ผ่านการอนุมัติเนื่องจาก: พบเสียงรบกวน (Audio Noise/Clipping) ในช่วงนาทีสุดท้ายของเพลง คุณสามารถแก้ไขแล้วส่งตรวจอีกครั้งได้',
       songIds[6]
     ]);
 
+    const notifId2 = await generateNextNotificationId(db);
     await db.run(`
-      INSERT INTO notifications (user_id, title, message, song_id, is_read)
-      VALUES (?, ?, ?, ?, 1)
+      INSERT INTO notifications (notification_id, user_id, title, message, song_id, is_read)
+      VALUES (?, ?, ?, ?, ?, 1)
     `, [
+      notifId2,
       uploaderResult.id,
       'ยินดีด้วย! เพลงของคุณได้รับการอนุมัติแล้ว',
       'บทเพลง "ส้มจี๊ดในใจเธอ" ผ่านการตรวจสอบจากแอดมินและเผยแพร่สู่ผู้ฟังเรียบร้อยแล้ว',

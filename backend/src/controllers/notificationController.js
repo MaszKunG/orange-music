@@ -1,4 +1,5 @@
 const db = require('../config/database');
+const { normalizeNotificationId } = require('../utils/userIdHelper');
 
 // ดึงการแจ้งเตือนทั้งหมดของผู้ใช้ปัจจุบัน
 async function getMyNotifications(req, res) {
@@ -6,7 +7,7 @@ async function getMyNotifications(req, res) {
     const userId = req.user.id;
 
     const notifications = await db.all(`
-      SELECT n.*, s.title AS song_title, s.cover_path AS song_cover
+      SELECT n.*, n.notification_id AS id, s.title AS song_title, s.cover_path AS song_cover
       FROM notifications n
       LEFT JOIN songs s ON n.song_id = s.song_id
       WHERE n.user_id = ?
@@ -32,11 +33,11 @@ async function getMyNotifications(req, res) {
 // ทำเครื่องหมายอ่านแล้วสำหรับรายการเดียว
 async function markAsRead(req, res) {
   try {
-    const notifId = req.params.id;
+    const notifId = normalizeNotificationId(req.params.id);
     const userId = req.user.id;
 
     await db.run(
-      `UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?`,
+      `UPDATE notifications SET is_read = 1 WHERE notification_id = ? AND user_id = ?`,
       [notifId, userId]
     );
 

@@ -171,6 +171,43 @@ async function generateNextPasswordResetId(db) {
   return formatPasswordResetId(maxNum + 1);
 }
 
+/**
+ * แปลงเลข ID (เช่น 1, 14) เป็นรหัส notification_id รูปแบบ NT001, NT014
+ */
+function formatNotificationId(num) {
+  const n = Number(num);
+  if (!Number.isFinite(n) || n < 1) return 'NT001';
+  return `NT${String(n).padStart(3, '0')}`;
+}
+
+/**
+ * แปลงรหัสการแจ้งเตือนที่อาจเป็นตัวเลข (เช่น 1) หรือรูปแบบใหม่ ('NT001') ให้เป็น 'NT001'
+ */
+function normalizeNotificationId(val) {
+  if (val === null || val === undefined || val === '') return val;
+  const str = String(val).trim();
+  if (/^\d+$/.test(str)) {
+    return formatNotificationId(parseInt(str, 10));
+  }
+  return str;
+}
+
+/**
+ * สร้างรหัส notification_id ถัดไปอัตโนมัติ (เช่น NT001 -> NT002 -> ...)
+ */
+async function generateNextNotificationId(db) {
+  const rows = await db.all(`SELECT notification_id FROM notifications WHERE notification_id LIKE 'NT%'`);
+  let maxNum = 0;
+  for (const row of rows) {
+    const match = String(row.notification_id || '').match(/^NT(\d+)$/i);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return formatNotificationId(maxNum + 1);
+}
+
 module.exports = {
   formatUserId,
   normalizeUserId,
@@ -186,4 +223,7 @@ module.exports = {
   generateNextPlaylistId,
   formatPasswordResetId,
   generateNextPasswordResetId,
+  formatNotificationId,
+  normalizeNotificationId,
+  generateNextNotificationId,
 };

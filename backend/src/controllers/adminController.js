@@ -1,6 +1,6 @@
 const db = require('../config/database');
 const bcrypt = require('bcryptjs');
-const { generateNextUserId, normalizeUserId, normalizeCategoryId, normalizeSongId } = require('../utils/userIdHelper');
+const { generateNextUserId, normalizeUserId, normalizeCategoryId, normalizeSongId, generateNextNotificationId } = require('../utils/userIdHelper');
 
 // 1. สรุปรายงานข้อมูลสถิติ (Admin Stats พร้อมจำนวนเพลงรออนุมัติ)
 async function getAdminStats(req, res) {
@@ -101,10 +101,12 @@ async function approveSong(req, res) {
     `, [req.user.id, reviewedAt, songId]);
 
     // สร้างการแจ้งเตือนส่งให้ผู้อัปโหลด
+    const notifId = await generateNextNotificationId(db);
     await db.run(`
-      INSERT INTO notifications (user_id, title, message, song_id, is_read)
-      VALUES (?, ?, ?, ?, 0)
+      INSERT INTO notifications (notification_id, user_id, title, message, song_id, is_read)
+      VALUES (?, ?, ?, ?, ?, 0)
     `, [
+      notifId,
       song.uploader_id,
       'ยินดีด้วย! เพลงของคุณได้รับการอนุมัติแล้ว',
       `บทเพลง "${song.title}" ผ่านการตรวจสอบจากผู้ดูแลระบบและเผยแพร่สู่ผู้ฟังบน StudyMusic เรียบร้อยแล้ว`,
@@ -148,10 +150,12 @@ async function rejectSong(req, res) {
     `, [req.user.id, reviewedAt, reason.trim(), songId]);
 
     // สร้างการแจ้งเตือนส่งให้ผู้อัปโหลด
+    const notifId = await generateNextNotificationId(db);
     await db.run(`
-      INSERT INTO notifications (user_id, title, message, song_id, is_read)
-      VALUES (?, ?, ?, ?, 0)
+      INSERT INTO notifications (notification_id, user_id, title, message, song_id, is_read)
+      VALUES (?, ?, ?, ?, ?, 0)
     `, [
+      notifId,
       song.uploader_id,
       `ผลการตรวจสอบเพลง: ${song.title}`,
       `เพลงของคุณไม่ผ่านการอนุมัติเนื่องจาก: ${reason.trim()} (คุณสามารถแก้ไขไฟล์หรือรายละเอียดแล้วส่งตรวจอีกครั้งได้)`,
@@ -193,10 +197,12 @@ async function bulkApproveSongs(req, res) {
           WHERE song_id = ?
         `, [req.user.id, reviewedAt, song.song_id]);
 
+        const notifId = await generateNextNotificationId(db);
         await db.run(`
-          INSERT INTO notifications (user_id, title, message, song_id, is_read)
-          VALUES (?, ?, ?, ?, 0)
+          INSERT INTO notifications (notification_id, user_id, title, message, song_id, is_read)
+          VALUES (?, ?, ?, ?, ?, 0)
         `, [
+          notifId,
           song.uploader_id,
           'ยินดีด้วย! เพลงของคุณได้รับการอนุมัติแล้ว',
           `บทเพลง "${song.title}" ผ่านการตรวจสอบจากผู้ดูแลระบบและเผยแพร่เรียบร้อยแล้ว`,
