@@ -91,6 +91,7 @@ export function PlayerProvider({ children }) {
     const audio = audioRef.current;
     audio.volume = volume;
     audio.preload = 'auto';
+    audio.setAttribute('playsinline', 'true');
 
     const onTimeUpdate = () => {
       if (!isYouTubeSong(currentSongRef.current)) {
@@ -453,6 +454,83 @@ export function PlayerProvider({ children }) {
       )
     );
   };
+
+  // เก็บฟังก์ชันล่าสุดไว้ใน Ref เพื่อใช้กับ Media Session (หน้าจอล็อกมือถือ)
+  const mediaHandlersRef = useRef({});
+  mediaHandlersRef.current = {
+    togglePlay,
+    handleNextSong,
+    handlePrevSong,
+    seek,
+  };
+
+  // รองรับ Media Session API (เล่นเพลงต่อเนื่องขณะปิดหน้าจอมือถือ + ควบคุมบน Lock Screen)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+
+    if (!currentSong) {
+      navigator.mediaSession.metadata = null;
+      navigator.mediaSession.playbackState = 'none';
+      return;
+    }
+
+    try {
+      const coverUrl = currentSong.cover_path ? getFullMediaUrl(currentSong.cover_path) : `${window.location.origin}/logo.png`;
+      navigator.mediaSession.metadata = new window.MediaMetadata({
+        title: currentSong.title || 'StudyMusic',
+        artist: currentSong.artist || 'Unknown Artist',
+        album: currentSong.category_name || 'StudyMusic',
+        artwork: [
+          { src: coverUrl, sizes: '512x512', type: 'image/png' },
+        ],
+      });
+    } catch (e) {
+      console.warn('MediaSession metadata note:', e);
+    }
+
+    try {
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+    } catch (e) {}
+
+    const setHandler = (action, fn) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, fn);
+      } catch (e) {}
+    };
+
+    setHandler('play', () => {
+      if (!isPlayingRef.current) mediaHandlersRef.current.togglePlay();
+    });
+    setHandler('pause', () => {
+      if (isPlayingRef.current) mediaHandlersRef.current.togglePlay();
+    });
+    setHandler('nexttrack', () => {
+      mediaHandlersRef.current.handleNextSong();
+    });
+    setHandler('previoustrack', () => {
+      mediaHandlersRef.current.handlePrevSong();
+    });
+    setHandler('seekto', (details) => {
+      if (details && typeof details.seekTime === 'number') {
+        mediaHandlersRef.current.seek(details.seekTime);
+      }
+    });
+  }, [currentSong, isPlaying]);
+
+  // อัปเดตแถบเวลาบน Lock Screen
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (!currentSong || !duration || duration <= 0) return;
+    try {
+      if (typeof navigator.mediaSession.setPositionState === 'function') {
+        navigator.mediaSession.setPositionState({
+          duration,
+          playbackRate: 1,
+          position: Math.min(currentTime || 0, duration),
+        });
+      }
+    } catch (e) {}
+  }, [currentSong, duration, currentTime]);
 
   return (
     <PlayerContext.Provider
