@@ -16,7 +16,7 @@ async function getLikedSongs(req, res) {
         (SELECT COUNT(*) FROM likes WHERE song_id = s.id) AS like_count
       FROM likes l
       JOIN songs s ON l.song_id = s.id
-      LEFT JOIN categories c ON s.category_id = c.id
+      LEFT JOIN categories c ON s.category_id = c.category_id
       LEFT JOIN users u ON s.uploader_id = u.user_id
       WHERE l.user_id = ? AND s.status = 'approved'
       ORDER BY l.created_at DESC

@@ -1,16 +1,17 @@
 const db = require('../config/database');
+const { generateNextCategoryId, normalizeCategoryId } = require('../utils/userIdHelper');
 
 // ดึงหมวดหมู่ทั้งหมด พร้อมจำนวนเพลงในหมวดนั้น
 async function getAllCategories(req, res) {
   try {
     const categories = await db.all(`
       SELECT 
-        c.id, c.name, c.description,
+        c.category_id, c.category_id AS id, c.name, c.description,
         COUNT(s.id) AS song_count
       FROM categories c
-      LEFT JOIN songs s ON c.id = s.category_id AND s.status = 'approved'
-      GROUP BY c.id
-      ORDER BY c.id ASC
+      LEFT JOIN songs s ON c.category_id = s.category_id AND s.status = 'approved'
+      GROUP BY c.category_id
+      ORDER BY c.category_id ASC
     `);
 
     return res.json({ success: true, categories });
@@ -29,17 +30,21 @@ async function createCategory(req, res) {
       return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อหมวดหมู่' });
     }
 
-    const existing = await db.get(`SELECT id FROM categories WHERE name = ?`, [name.trim()]);
+    const existing = await db.get(`SELECT category_id FROM categories WHERE name = ?`, [name.trim()]);
     if (existing) {
       return res.status(400).json({ success: false, message: 'มีหมวดหมู่นี้อยู่ในระบบแล้ว' });
     }
 
-    const result = await db.run(
-      `INSERT INTO categories (name, description) VALUES (?, ?)`,
-      [name.trim(), description ? description.trim() : '']
+    const newCategoryId = await generateNextCategoryId(db);
+    await db.run(
+      `INSERT INTO categories (category_id, name, description) VALUES (?, ?, ?)`,
+      [newCategoryId, name.trim(), description ? description.trim() : '']
     );
 
-    const newCategory = await db.get(`SELECT * FROM categories WHERE id = ?`, [result.id]);
+    const newCategory = await db.get(
+      `SELECT category_id, category_id AS id, name, description FROM categories WHERE category_id = ?`,
+      [newCategoryId]
+    );
 
     return res.status(201).json({
       success: true,
@@ -55,21 +60,21 @@ async function createCategory(req, res) {
 // แก้ไขหมวดหมู่ (เฉพาะ Admin)
 async function updateCategory(req, res) {
   try {
-    const categoryId = req.params.id;
+    const categoryId = normalizeCategoryId(req.params.id);
     const { name, description } = req.body;
 
     if (!name || name.trim() === '') {
       return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อหมวดหมู่' });
     }
 
-    const existing = await db.get(`SELECT id FROM categories WHERE id = ?`, [categoryId]);
+    const existing = await db.get(`SELECT category_id FROM categories WHERE category_id = ?`, [categoryId]);
     if (!existing) {
       return res.status(404).json({ success: false, message: 'ไม่พบหมวดหมู่ที่ต้องการแก้ไข' });
     }
 
     // ตรวจสอบชื่อซ้ำกับรายการอื่น
     const duplicate = await db.get(
-      `SELECT id FROM categories WHERE name = ? AND id != ?`,
+      `SELECT category_id FROM categories WHERE name = ? AND category_id != ?`,
       [name.trim(), categoryId]
     );
     if (duplicate) {
@@ -77,11 +82,14 @@ async function updateCategory(req, res) {
     }
 
     await db.run(
-      `UPDATE categories SET name = ?, description = ? WHERE id = ?`,
+      `UPDATE categories SET name = ?, description = ? WHERE category_id = ?`,
       [name.trim(), description ? description.trim() : '', categoryId]
     );
 
-    const updated = await db.get(`SELECT * FROM categories WHERE id = ?`, [categoryId]);
+    const updated = await db.get(
+      `SELECT category_id, category_id AS id, name, description FROM categories WHERE category_id = ?`,
+      [categoryId]
+    );
 
     return res.json({
       success: true,
@@ -97,15 +105,15 @@ async function updateCategory(req, res) {
 // ลบหมวดหมู่ (เฉพาะ Admin)
 async function deleteCategory(req, res) {
   try {
-    const categoryId = req.params.id;
+    const categoryId = normalizeCategoryId(req.params.id);
 
-    const existing = await db.get(`SELECT id FROM categories WHERE id = ?`, [categoryId]);
+    const existing = await db.get(`SELECT category_id FROM categories WHERE category_id = ?`, [categoryId]);
     if (!existing) {
       return res.status(404).json({ success: false, message: 'ไม่พบหมวดหมู่ที่ต้องการลบ' });
     }
 
     // เมื่อลบหมวดหมู่ เพลงที่อยู่ในหมวดนี้จะกลายเป็น category_id = NULL ตาม foreign key
-    await db.run(`DELETE FROM categories WHERE id = ?`, [categoryId]);
+    await db.run(`DELETE FROM categories WHERE category_id = ?`, [categoryId]);
 
     return res.json({
       success: true,

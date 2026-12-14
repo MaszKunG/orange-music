@@ -2,7 +2,7 @@ const db = require('../config/database');
 const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
-const { generateNextUserId } = require('../utils/userIdHelper');
+const { generateNextUserId, generateNextCategoryId } = require('../utils/userIdHelper');
 
 async function initDatabase() {
   console.log('🔄 กำลังเตรียมโครงสร้างฐานข้อมูล StudyMusic...');
@@ -21,7 +21,7 @@ async function initDatabase() {
     );
 
     CREATE TABLE IF NOT EXISTS categories (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category_id TEXT PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,
       description TEXT
     );
@@ -30,7 +30,7 @@ async function initDatabase() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       title TEXT NOT NULL,
       artist TEXT NOT NULL,
-      category_id INTEGER,
+      category_id TEXT,
       uploader_id TEXT,
       description TEXT,
       lyrics TEXT,
@@ -42,7 +42,7 @@ async function initDatabase() {
       reviewed_at DATETIME,
       reject_reason TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
+      FOREIGN KEY (category_id) REFERENCES categories(category_id) ON DELETE SET NULL,
       FOREIGN KEY (uploader_id) REFERENCES users(user_id) ON DELETE CASCADE,
       FOREIGN KEY (reviewed_by) REFERENCES users(user_id) ON DELETE SET NULL
     );
@@ -264,6 +264,91 @@ async function initDatabase() {
     console.error('❌ Migration user_id error:', userMigErr.message);
   }
 
+  // Migration: เปลี่ยน categories.id (ตัวเลข) เป็น categories.category_id (C001, C002, ...) พร้อมอัปเดต Foreign Key ใน songs
+  try {
+    const catTableInfo = await db.all(`PRAGMA table_info(categories)`);
+    const catCols = catTableInfo.map(c => c.name);
+    if (catCols.includes('id') && !catCols.includes('category_id')) {
+      console.log('🔄 กำลังอัปเกรดตาราง categories: เปลี่ยน id เป็น category_id (C001, C002, ...)');
+      await db.exec(`
+        PRAGMA foreign_keys = OFF;
+
+        CREATE TABLE categories_new (
+          category_id TEXT PRIMARY KEY,
+          name TEXT NOT NULL UNIQUE,
+          description TEXT
+        );
+
+        INSERT INTO categories_new (category_id, name, description)
+        SELECT
+          CASE
+            WHEN id < 10 THEN 'C00' || id
+            WHEN id < 100 THEN 'C0' || id
+            ELSE 'C' || id
+          END,
+          name, description
+        FROM categories;
+
+        CREATE TABLE songs_cat_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          title TEXT NOT NULL,
+          artist TEXT NOT NULL,
+          category_id TEXT,
+          uploader_id TEXT,
+          description TEXT,
+          lyrics TEXT,
+          audio_path TEXT NOT NULL,
+          cover_path TEXT,
+          play_count INTEGER DEFAULT 0,
+          status TEXT CHECK(status IN ('pending', 'approved', 'rejected')) NOT NULL DEFAULT 'pending',
+          reviewed_by TEXT,
+          reviewed_at DATETIME,
+          reject_reason TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          youtube_id TEXT,
+          source_type TEXT DEFAULT 'file',
+          language TEXT DEFAULT NULL,
+          FOREIGN KEY (category_id) REFERENCES categories(category_id) ON DELETE SET NULL,
+          FOREIGN KEY (uploader_id) REFERENCES users(user_id) ON DELETE CASCADE,
+          FOREIGN KEY (reviewed_by) REFERENCES users(user_id) ON DELETE SET NULL
+        );
+
+        INSERT INTO songs_cat_new (
+          id, title, artist, category_id, uploader_id, description, lyrics,
+          audio_path, cover_path, play_count, status, reviewed_by, reviewed_at,
+          reject_reason, created_at, youtube_id, source_type, language
+        )
+        SELECT
+          id, title, artist,
+          CASE
+            WHEN category_id IS NOT NULL THEN (
+              CASE
+                WHEN CAST(category_id AS INTEGER) < 10 THEN 'C00' || CAST(category_id AS INTEGER)
+                WHEN CAST(category_id AS INTEGER) < 100 THEN 'C0' || CAST(category_id AS INTEGER)
+                ELSE 'C' || CAST(category_id AS INTEGER)
+              END
+            )
+            ELSE NULL
+          END,
+          uploader_id, description, lyrics, audio_path, cover_path, play_count,
+          status, reviewed_by, reviewed_at, reject_reason, created_at,
+          youtube_id, source_type, language
+        FROM songs;
+
+        DROP TABLE songs;
+        DROP TABLE categories;
+
+        ALTER TABLE categories_new RENAME TO categories;
+        ALTER TABLE songs_cat_new RENAME TO songs;
+
+        PRAGMA foreign_keys = ON;
+      `);
+      console.log('✅ อัปเกรดตาราง categories เป็น category_id (C001, C002, ...) สำเร็จ!');
+    }
+  } catch (catMigErr) {
+    console.error('❌ Migration category_id error:', catMigErr.message);
+  }
+
   console.log('✅ ตารางฐานข้อมูลพร้อมใช้งาน');
 
   // ซ่อมแซมรูปภาพปกที่เป็น Dead Links จาก Unsplash ให้อัปเดตเป็นภาพที่ใช้งานได้ถาวร
@@ -352,8 +437,9 @@ async function initDatabase() {
 
     const categoryIds = [];
     for (const cat of categories) {
-      const res = await db.run(`INSERT INTO categories (name, description) VALUES (?, ?)`, [cat.name, cat.description]);
-      categoryIds.push(res.id);
+      const nextCatId = await generateNextCategoryId(db);
+      await db.run(`INSERT INTO categories (category_id, name, description) VALUES (?, ?, ?)`, [nextCatId, cat.name, cat.description]);
+      categoryIds.push(nextCatId);
     }
 
     // 4. สร้างตัวอย่างไฟล์เสียง minimal wav
@@ -571,10 +657,11 @@ async function initDatabase() {
         { name: '🌍 เพลงสากล (International)', description: 'เพลงสากลภาษาอังกฤษและต่างประเทศยอดนิยม ฟังสบาย เติมเต็มบรรยากาศอินเตอร์' }
       ];
       for (const cat of langCategories) {
-        const exists = await db.get(`SELECT id FROM categories WHERE name = ? OR name LIKE ?`, [cat.name, `%${cat.name.includes('เพลงไทย') ? 'เพลงไทย' : 'เพลงสากล'}%`]);
+        const exists = await db.get(`SELECT category_id FROM categories WHERE name = ? OR name LIKE ?`, [cat.name, `%${cat.name.includes('เพลงไทย') ? 'เพลงไทย' : 'เพลงสากล'}%`]);
         if (!exists) {
-          await db.run(`INSERT INTO categories (name, description) VALUES (?, ?)`, [cat.name, cat.description]);
-          console.log(`✅ เพิ่มหมวดหมู่ใหม่: ${cat.name}`);
+          const nextCatId = await generateNextCategoryId(db);
+          await db.run(`INSERT INTO categories (category_id, name, description) VALUES (?, ?, ?)`, [nextCatId, cat.name, cat.description]);
+          console.log(`✅ เพิ่มหมวดหมู่ใหม่: ${cat.name} (${nextCatId})`);
         }
       }
     } catch (e) {

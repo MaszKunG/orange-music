@@ -35,8 +35,48 @@ async function generateNextUserId(db) {
   return formatUserId(maxNum + 1);
 }
 
+/**
+ * แปลงเลข ID (เช่น 1, 8, 12) เป็นรหัสหมวดหมู่รูปแบบ C001, C008, C012
+ */
+function formatCategoryId(num) {
+  const n = Number(num);
+  if (!Number.isFinite(n) || n < 1) return 'C001';
+  return `C${String(n).padStart(3, '0')}`;
+}
+
+/**
+ * แปลงรหัสหมวดหมู่ที่อาจเป็นตัวเลข (เช่น 1) หรือรูปแบบใหม่ ('C001') ให้เป็น 'C001'
+ */
+function normalizeCategoryId(val) {
+  if (val === null || val === undefined || val === '') return val;
+  const str = String(val).trim();
+  if (/^\d+$/.test(str)) {
+    return formatCategoryId(parseInt(str, 10));
+  }
+  return str;
+}
+
+/**
+ * สร้างรหัส category_id ถัดไปอัตโนมัติ (เช่น C001 -> C002 -> ... -> C009)
+ */
+async function generateNextCategoryId(db) {
+  const rows = await db.all(`SELECT category_id FROM categories WHERE category_id LIKE 'C%'`);
+  let maxNum = 0;
+  for (const row of rows) {
+    const match = String(row.category_id || '').match(/^C(\d+)$/i);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return formatCategoryId(maxNum + 1);
+}
+
 module.exports = {
   formatUserId,
   normalizeUserId,
   generateNextUserId,
+  formatCategoryId,
+  normalizeCategoryId,
+  generateNextCategoryId,
 };

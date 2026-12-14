@@ -54,7 +54,7 @@ async function getPlaylistById(req, res) {
         (SELECT COUNT(*) FROM likes WHERE song_id = s.id AND user_id = ?) > 0 AS is_liked
       FROM playlist_songs ps
       JOIN songs s ON ps.song_id = s.id
-      LEFT JOIN categories c ON s.category_id = c.id
+      LEFT JOIN categories c ON s.category_id = c.category_id
       WHERE ps.playlist_id = ? AND s.status = 'approved'
       ORDER BY ps.added_at ASC
     `, [currentUserId, playlistId]);

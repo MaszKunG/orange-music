@@ -1,6 +1,6 @@
 const db = require('../config/database');
 const bcrypt = require('bcryptjs');
-const { generateNextUserId, normalizeUserId } = require('../utils/userIdHelper');
+const { generateNextUserId, normalizeUserId, normalizeCategoryId } = require('../utils/userIdHelper');
 
 // 1. สรุปรายงานข้อมูลสถิติ (Admin Stats พร้อมจำนวนเพลงรออนุมัติ)
 async function getAdminStats(req, res) {
@@ -42,7 +42,7 @@ async function getAdminStats(req, res) {
         c.name AS category_name,
         (SELECT COUNT(*) FROM likes WHERE song_id = s.id) AS like_count
       FROM songs s
-      LEFT JOIN categories c ON s.category_id = c.id
+      LEFT JOIN categories c ON s.category_id = c.category_id
       WHERE s.status = 'approved'
       ORDER BY s.play_count DESC
       LIMIT 5
@@ -52,8 +52,8 @@ async function getAdminStats(req, res) {
     const categoryDistribution = await db.all(`
       SELECT c.name, COUNT(s.id) AS song_count
       FROM categories c
-      LEFT JOIN songs s ON c.id = s.category_id AND s.status = 'approved'
-      GROUP BY c.id
+      LEFT JOIN songs s ON c.category_id = s.category_id AND s.status = 'approved'
+      GROUP BY c.category_id
       ORDER BY song_count DESC
     `);
 

@@ -10,7 +10,7 @@ export default function CategoriesPage() {
   const categoryIdParam = searchParams.get('id');
 
   const [categories, setCategories] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState(categoryIdParam ? parseInt(categoryIdParam) : null);
+  const [selectedCategory, setSelectedCategory] = useState(categoryIdParam || null);
   const [songs, setSongs] = useState([]);
   const [loading, setLoading] = useState(true);
   const { playSong } = usePlayer();

@@ -2,6 +2,7 @@ const db = require('../config/database');
 const fs = require('fs');
 const path = require('path');
 const { saveUploadedFile } = require('../services/storageService');
+const { normalizeCategoryId } = require('../utils/userIdHelper');
 
 // ดึงรายการเพลงทั้งหมด (พร้อมระบบ Filter, ค้นหา, เรียงลำดับ, และการตรวจสอบสถานะ Approval)
 async function getAllSongs(req, res) {
@@ -26,7 +27,7 @@ async function getAllSongs(req, res) {
         (SELECT COUNT(*) FROM likes WHERE song_id = s.id) AS like_count,
         ${currentUserId ? `(SELECT COUNT(*) FROM likes WHERE song_id = s.id AND user_id = ?) > 0` : '0'} AS is_liked
       FROM songs s
-      LEFT JOIN categories c ON s.category_id = c.id
+      LEFT JOIN categories c ON s.category_id = c.category_id
       LEFT JOIN users u ON s.uploader_id = u.user_id
       WHERE 1=1
     `;
@@ -62,7 +63,7 @@ async function getAllSongs(req, res) {
 
     if (category_id) {
       query += ` AND s.category_id = ?`;
-      params.push(category_id);
+      params.push(normalizeCategoryId(category_id));
     }
 
     if (language) {
@@ -112,7 +113,7 @@ async function getSongById(req, res) {
         (SELECT COUNT(*) FROM likes WHERE song_id = s.id) AS like_count,
         ${currentUserId ? `(SELECT COUNT(*) FROM likes WHERE song_id = s.id AND user_id = ?) > 0` : '0'} AS is_liked
       FROM songs s
-      LEFT JOIN categories c ON s.category_id = c.id
+      LEFT JOIN categories c ON s.category_id = c.category_id
       LEFT JOIN users u ON s.uploader_id = u.user_id
       WHERE s.id = ?
     `, songParams);
@@ -276,7 +277,7 @@ async function uploadSong(req, res) {
     `, [
       title.trim(),
       artist.trim(),
-      category_id ? parseInt(category_id) : null,
+      category_id ? normalizeCategoryId(category_id) : null,
       req.user.id,
       description ? description.trim() : null,
       lyrics ? lyrics.trim() : null,
@@ -391,7 +392,7 @@ async function updateSong(req, res) {
     `, [
       title ? title.trim() : song.title,
       artist ? artist.trim() : song.artist,
-      category_id !== undefined ? (category_id ? parseInt(category_id) : null) : song.category_id,
+      category_id !== undefined ? (category_id ? normalizeCategoryId(category_id) : null) : song.category_id,
       description !== undefined ? description : song.description,
       lyrics !== undefined ? lyrics : song.lyrics,
       updatedCover,
