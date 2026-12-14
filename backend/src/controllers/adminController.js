@@ -1,6 +1,6 @@
 const db = require('../config/database');
 const bcrypt = require('bcryptjs');
-const { generateNextUserId, normalizeUserId, normalizeCategoryId } = require('../utils/userIdHelper');
+const { generateNextUserId, normalizeUserId, normalizeCategoryId, normalizeSongId } = require('../utils/userIdHelper');
 
 // 1. สรุปรายงานข้อมูลสถิติ (Admin Stats พร้อมจำนวนเพลงรออนุมัติ)
 async function getAdminStats(req, res) {
@@ -38,9 +38,9 @@ async function getAdminStats(req, res) {
     // 5 เพลงยอดนิยมสูงสุด (เฉพาะเพลงที่ approved แล้ว)
     const topSongs = await db.all(`
       SELECT 
-        s.id, s.title, s.artist, s.play_count, s.cover_path,
+        s.song_id, s.song_id AS id, s.title, s.artist, s.play_count, s.cover_path,
         c.name AS category_name,
-        (SELECT COUNT(*) FROM likes WHERE song_id = s.id) AS like_count
+        (SELECT COUNT(*) FROM likes WHERE song_id = s.song_id) AS like_count
       FROM songs s
       LEFT JOIN categories c ON s.category_id = c.category_id
       WHERE s.status = 'approved'
@@ -50,7 +50,7 @@ async function getAdminStats(req, res) {
 
     // สถิติเพลงแยกตามหมวดหมู่ (เฉพาะ approved)
     const categoryDistribution = await db.all(`
-      SELECT c.name, COUNT(s.id) AS song_count
+      SELECT c.name, COUNT(s.song_id) AS song_count
       FROM categories c
       LEFT JOIN songs s ON c.category_id = s.category_id AND s.status = 'approved'
       GROUP BY c.category_id
@@ -86,8 +86,8 @@ async function getAdminStats(req, res) {
 // 2. อนุมัติบทเพลงเดี่ยว (Approve Song)
 async function approveSong(req, res) {
   try {
-    const songId = req.params.id;
-    const song = await db.get(`SELECT id, title, uploader_id FROM songs WHERE id = ?`, [songId]);
+    const songId = normalizeSongId(req.params.id);
+    const song = await db.get(`SELECT song_id, title, uploader_id FROM songs WHERE song_id = ?`, [songId]);
 
     if (!song) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลงที่ต้องการอนุมัติ' });
@@ -97,7 +97,7 @@ async function approveSong(req, res) {
     await db.run(`
       UPDATE songs 
       SET status = 'approved', reviewed_by = ?, reviewed_at = ?, reject_reason = NULL 
-      WHERE id = ?
+      WHERE song_id = ?
     `, [req.user.id, reviewedAt, songId]);
 
     // สร้างการแจ้งเตือนส่งให้ผู้อัปโหลด
@@ -111,7 +111,7 @@ async function approveSong(req, res) {
       songId
     ]);
 
-    const updated = await db.get(`SELECT * FROM songs WHERE id = ?`, [songId]);
+    const updated = await db.get(`SELECT *, song_id AS id FROM songs WHERE song_id = ?`, [songId]);
 
     return res.json({
       success: true,
@@ -127,14 +127,14 @@ async function approveSong(req, res) {
 // 3. ไม่อนุมัติบทเพลง (Reject Song พร้อมเหตุผล)
 async function rejectSong(req, res) {
   try {
-    const songId = req.params.id;
+    const songId = normalizeSongId(req.params.id);
     const { reason } = req.body;
 
     if (!reason || reason.trim() === '') {
       return res.status(400).json({ success: false, message: 'กรุณาระบุเหตุผลที่ไม่อนุมัติบทเพลงนี้ทุกครั้ง' });
     }
 
-    const song = await db.get(`SELECT id, title, uploader_id FROM songs WHERE id = ?`, [songId]);
+    const song = await db.get(`SELECT song_id, title, uploader_id FROM songs WHERE song_id = ?`, [songId]);
 
     if (!song) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลงที่ต้องการตรวจสอบ' });
@@ -144,7 +144,7 @@ async function rejectSong(req, res) {
     await db.run(`
       UPDATE songs 
       SET status = 'rejected', reviewed_by = ?, reviewed_at = ?, reject_reason = ? 
-      WHERE id = ?
+      WHERE song_id = ?
     `, [req.user.id, reviewedAt, reason.trim(), songId]);
 
     // สร้างการแจ้งเตือนส่งให้ผู้อัปโหลด
@@ -158,7 +158,7 @@ async function rejectSong(req, res) {
       songId
     ]);
 
-    const updated = await db.get(`SELECT * FROM songs WHERE id = ?`, [songId]);
+    const updated = await db.get(`SELECT *, song_id AS id FROM songs WHERE song_id = ?`, [songId]);
 
     return res.json({
       success: true,
@@ -183,14 +183,15 @@ async function bulkApproveSongs(req, res) {
     const reviewedAt = new Date().toISOString();
     let approvedCount = 0;
 
-    for (const songId of song_ids) {
-      const song = await db.get(`SELECT id, title, uploader_id FROM songs WHERE id = ?`, [songId]);
+    for (const rawSongId of song_ids) {
+      const songId = normalizeSongId(rawSongId);
+      const song = await db.get(`SELECT song_id, title, uploader_id FROM songs WHERE song_id = ?`, [songId]);
       if (song) {
         await db.run(`
           UPDATE songs 
           SET status = 'approved', reviewed_by = ?, reviewed_at = ?, reject_reason = NULL 
-          WHERE id = ?
-        `, [req.user.id, reviewedAt, song.id]);
+          WHERE song_id = ?
+        `, [req.user.id, reviewedAt, song.song_id]);
 
         await db.run(`
           INSERT INTO notifications (user_id, title, message, song_id, is_read)
@@ -199,7 +200,7 @@ async function bulkApproveSongs(req, res) {
           song.uploader_id,
           'ยินดีด้วย! เพลงของคุณได้รับการอนุมัติแล้ว',
           `บทเพลง "${song.title}" ผ่านการตรวจสอบจากผู้ดูแลระบบและเผยแพร่เรียบร้อยแล้ว`,
-          song.id
+          song.song_id
         ]);
         approvedCount++;
       }

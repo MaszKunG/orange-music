@@ -45,7 +45,7 @@ export default function SongDetailPage() {
         if (res.song.category_id) {
           const relRes = await api.get(`/songs?category_id=${res.song.category_id}&limit=5`);
           if (relRes.success) {
-            setRelatedSongs(relRes.songs.filter((s) => s.id !== parseInt(id)));
+            setRelatedSongs(relRes.songs.filter((s) => String(s.id) !== String(id)));
           }
         }
       }

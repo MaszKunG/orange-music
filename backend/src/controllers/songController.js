@@ -2,7 +2,7 @@ const db = require('../config/database');
 const fs = require('fs');
 const path = require('path');
 const { saveUploadedFile } = require('../services/storageService');
-const { normalizeCategoryId } = require('../utils/userIdHelper');
+const { normalizeCategoryId, normalizeSongId, generateNextSongId } = require('../utils/userIdHelper');
 
 // ดึงรายการเพลงทั้งหมด (พร้อมระบบ Filter, ค้นหา, เรียงลำดับ, และการตรวจสอบสถานะ Approval)
 async function getAllSongs(req, res) {
@@ -19,13 +19,13 @@ async function getAllSongs(req, res) {
 
     let query = `
       SELECT 
-        s.id, s.title, s.artist, s.category_id, s.uploader_id, s.description, 
+        s.song_id, s.song_id AS id, s.title, s.artist, s.category_id, s.uploader_id, s.description, 
         s.lyrics, s.audio_path, s.cover_path, s.play_count, s.status, s.reviewed_by, 
         s.reviewed_at, s.reject_reason, s.created_at, s.language,
         c.name AS category_name,
         u.full_name AS uploader_name,
-        (SELECT COUNT(*) FROM likes WHERE song_id = s.id) AS like_count,
-        ${currentUserId ? `(SELECT COUNT(*) FROM likes WHERE song_id = s.id AND user_id = ?) > 0` : '0'} AS is_liked
+        (SELECT COUNT(*) FROM likes WHERE song_id = s.song_id) AS like_count,
+        ${currentUserId ? `(SELECT COUNT(*) FROM likes WHERE song_id = s.song_id AND user_id = ?) > 0` : '0'} AS is_liked
       FROM songs s
       LEFT JOIN categories c ON s.category_id = c.category_id
       LEFT JOIN users u ON s.uploader_id = u.user_id
@@ -99,7 +99,7 @@ async function getAllSongs(req, res) {
 // ดึงรายละเอียดเพลงเดี่ยว และเพิ่มยอดการฟัง (Play count)
 async function getSongById(req, res) {
   try {
-    const songId = req.params.id;
+    const songId = normalizeSongId(req.params.id);
     const currentUser = req.user || null;
     const currentUserId = currentUser ? currentUser.id : null;
     const isAdmin = currentUser && currentUser.role === 'admin';
@@ -107,15 +107,15 @@ async function getSongById(req, res) {
     const songParams = currentUserId ? [currentUserId, songId] : [songId];
     const song = await db.get(`
       SELECT 
-        s.*, 
+        s.*, s.song_id AS id,
         c.name AS category_name,
         u.full_name AS uploader_name,
-        (SELECT COUNT(*) FROM likes WHERE song_id = s.id) AS like_count,
-        ${currentUserId ? `(SELECT COUNT(*) FROM likes WHERE song_id = s.id AND user_id = ?) > 0` : '0'} AS is_liked
+        (SELECT COUNT(*) FROM likes WHERE song_id = s.song_id) AS like_count,
+        ${currentUserId ? `(SELECT COUNT(*) FROM likes WHERE song_id = s.song_id AND user_id = ?) > 0` : '0'} AS is_liked
       FROM songs s
       LEFT JOIN categories c ON s.category_id = c.category_id
       LEFT JOIN users u ON s.uploader_id = u.user_id
-      WHERE s.id = ?
+      WHERE s.song_id = ?
     `, songParams);
 
     if (!song) {
@@ -133,7 +133,7 @@ async function getSongById(req, res) {
 
     // เพิ่มยอดฟังทีละ 1 (เฉพาะเพลงที่ approved แล้ว)
     if (song.status === 'approved') {
-      await db.run(`UPDATE songs SET play_count = play_count + 1 WHERE id = ?`, [songId]);
+      await db.run(`UPDATE songs SET play_count = play_count + 1 WHERE song_id = ?`, [songId]);
       song.play_count += 1;
     }
 
@@ -267,14 +267,17 @@ async function uploadSong(req, res) {
     const reviewedBy = isAdmin ? req.user.id : null;
     const reviewedAt = isAdmin ? new Date().toISOString() : null;
 
-    const result = await db.run(`
+    const newSongId = await generateNextSongId(db);
+
+    await db.run(`
       INSERT INTO songs (
-        title, artist, category_id, uploader_id, description, lyrics,
+        song_id, title, artist, category_id, uploader_id, description, lyrics,
         audio_path, cover_path, play_count, status, reviewed_by, reviewed_at,
         reject_reason, youtube_id, source_type, language
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL, ?, ?, ?)
     `, [
+      newSongId,
       title.trim(),
       artist.trim(),
       category_id ? normalizeCategoryId(category_id) : null,
@@ -299,17 +302,17 @@ async function uploadSong(req, res) {
           const audioBuffer = fs.readFileSync(audioFile.path);
           await db.run(
             `INSERT OR REPLACE INTO song_audio (song_id, data, mime) VALUES (?, ?, ?)`,
-            [result.id, audioBuffer, audioFile.mimetype || 'audio/mpeg']
+            [newSongId, audioBuffer, audioFile.mimetype || 'audio/mpeg']
           );
           // กำหนด audio_path ให้สตรีมผ่าน API ถาวร
-          await db.run(`UPDATE songs SET audio_path = ? WHERE id = ?`, [`/api/songs/${result.id}/stream`, result.id]);
+          await db.run(`UPDATE songs SET audio_path = ? WHERE song_id = ?`, [`/api/songs/${newSongId}/stream`, newSongId]);
         } catch (audioErr) {
           console.warn('Audio DB backup note:', audioErr.message);
         }
       }
     }
 
-    const newSong = await db.get(`SELECT * FROM songs WHERE id = ?`, [result.id]);
+    const newSong = await db.get(`SELECT *, song_id AS id FROM songs WHERE song_id = ?`, [newSongId]);
 
     return res.status(201).json({
       success: true,
@@ -327,8 +330,8 @@ async function uploadSong(req, res) {
 // แก้ไขข้อมูลเพลง (ถ้าผู้อัปโหลดแก้ไขเพลงที่อนุมัติแล้ว ให้สถานะกลับเป็น pending เพื่อตรวจใหม่)
 async function updateSong(req, res) {
   try {
-    const songId = req.params.id;
-    const song = await db.get(`SELECT * FROM songs WHERE id = ?`, [songId]);
+    const songId = normalizeSongId(req.params.id);
+    const song = await db.get(`SELECT * FROM songs WHERE song_id = ?`, [songId]);
 
     if (!song) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลงที่ต้องการแก้ไข' });
@@ -388,7 +391,7 @@ async function updateSong(req, res) {
       SET title = ?, artist = ?, category_id = ?, description = ?, lyrics = ?, 
           cover_path = ?, audio_path = ?, status = ?, reject_reason = ?, 
           reviewed_by = ?, reviewed_at = ?
-      WHERE id = ?
+      WHERE song_id = ?
     `, [
       title ? title.trim() : song.title,
       artist ? artist.trim() : song.artist,
@@ -404,7 +407,7 @@ async function updateSong(req, res) {
       songId
     ]);
 
-    const updated = await db.get(`SELECT * FROM songs WHERE id = ?`, [songId]);
+    const updated = await db.get(`SELECT *, song_id AS id FROM songs WHERE song_id = ?`, [songId]);
 
     return res.json({
       success: true,
@@ -422,8 +425,8 @@ async function updateSong(req, res) {
 // ผู้อัปโหลดส่งเพลงตรวจอีกครั้ง (Resubmit song)
 async function resubmitSong(req, res) {
   try {
-    const songId = req.params.id;
-    const song = await db.get(`SELECT * FROM songs WHERE id = ?`, [songId]);
+    const songId = normalizeSongId(req.params.id);
+    const song = await db.get(`SELECT * FROM songs WHERE song_id = ?`, [songId]);
 
     if (!song) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลงที่ต้องการ' });
@@ -436,10 +439,10 @@ async function resubmitSong(req, res) {
     await db.run(`
       UPDATE songs 
       SET status = 'pending', reject_reason = NULL, reviewed_by = NULL, reviewed_at = NULL 
-      WHERE id = ?
+      WHERE song_id = ?
     `, [songId]);
 
-    const updated = await db.get(`SELECT * FROM songs WHERE id = ?`, [songId]);
+    const updated = await db.get(`SELECT *, song_id AS id FROM songs WHERE song_id = ?`, [songId]);
 
     return res.json({
       success: true,
@@ -455,8 +458,8 @@ async function resubmitSong(req, res) {
 // ลบเพลง (เจ้าของเพลง หรือ Admin เท่านั้น)
 async function deleteSong(req, res) {
   try {
-    const songId = req.params.id;
-    const song = await db.get(`SELECT * FROM songs WHERE id = ?`, [songId]);
+    const songId = normalizeSongId(req.params.id);
+    const song = await db.get(`SELECT * FROM songs WHERE song_id = ?`, [songId]);
 
     if (!song) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลงที่ต้องการลบ' });
@@ -479,7 +482,7 @@ async function deleteSong(req, res) {
       }
     }
 
-    await db.run(`DELETE FROM songs WHERE id = ?`, [songId]);
+    await db.run(`DELETE FROM songs WHERE song_id = ?`, [songId]);
 
     return res.json({
       success: true,
@@ -494,8 +497,8 @@ async function deleteSong(req, res) {
 // สตรีมไฟล์เสียง (รองรับ HTTP 206 Range Streaming, Disk Caching, และดึงจากฐานข้อมูล Turso)
 async function streamSongAudio(req, res) {
   try {
-    const songId = req.params.id;
-    const song = await db.get(`SELECT id, audio_path FROM songs WHERE id = ?`, [songId]);
+    const songId = normalizeSongId(req.params.id);
+    const song = await db.get(`SELECT song_id, audio_path FROM songs WHERE song_id = ?`, [songId]);
     if (!song) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลง' });
     }

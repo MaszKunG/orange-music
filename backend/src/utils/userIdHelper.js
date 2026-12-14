@@ -72,6 +72,43 @@ async function generateNextCategoryId(db) {
   return formatCategoryId(maxNum + 1);
 }
 
+/**
+ * แปลงเลข ID (เช่น 1, 8, 12) เป็นรหัสเพลงรูปแบบ S001, S008, S012
+ */
+function formatSongId(num) {
+  const n = Number(num);
+  if (!Number.isFinite(n) || n < 1) return 'S001';
+  return `S${String(n).padStart(3, '0')}`;
+}
+
+/**
+ * แปลงรหัสเพลงที่อาจเป็นตัวเลข (เช่น 1) หรือรูปแบบใหม่ ('S001') ให้เป็น 'S001'
+ */
+function normalizeSongId(val) {
+  if (val === null || val === undefined || val === '') return val;
+  const str = String(val).trim();
+  if (/^\d+$/.test(str)) {
+    return formatSongId(parseInt(str, 10));
+  }
+  return str;
+}
+
+/**
+ * สร้างรหัส song_id ถัดไปอัตโนมัติ (เช่น S001 -> S002 -> ... -> S015)
+ */
+async function generateNextSongId(db) {
+  const rows = await db.all(`SELECT song_id FROM songs WHERE song_id LIKE 'S%'`);
+  let maxNum = 0;
+  for (const row of rows) {
+    const match = String(row.song_id || '').match(/^S(\d+)$/i);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return formatSongId(maxNum + 1);
+}
+
 module.exports = {
   formatUserId,
   normalizeUserId,
@@ -79,4 +116,7 @@ module.exports = {
   formatCategoryId,
   normalizeCategoryId,
   generateNextCategoryId,
+  formatSongId,
+  normalizeSongId,
+  generateNextSongId,
 };

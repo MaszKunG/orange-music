@@ -7,7 +7,7 @@ async function getAllCategories(req, res) {
     const categories = await db.all(`
       SELECT 
         c.category_id, c.category_id AS id, c.name, c.description,
-        COUNT(s.id) AS song_count
+        COUNT(s.song_id) AS song_count
       FROM categories c
       LEFT JOIN songs s ON c.category_id = s.category_id AND s.status = 'approved'
       GROUP BY c.category_id

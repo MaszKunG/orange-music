@@ -8,7 +8,7 @@ async function getMyNotifications(req, res) {
     const notifications = await db.all(`
       SELECT n.*, s.title AS song_title, s.cover_path AS song_cover
       FROM notifications n
-      LEFT JOIN songs s ON n.song_id = s.id
+      LEFT JOIN songs s ON n.song_id = s.song_id
       WHERE n.user_id = ?
       ORDER BY n.created_at DESC
       LIMIT 30

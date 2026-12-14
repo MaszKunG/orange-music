@@ -1,4 +1,5 @@
 const db = require('../config/database');
+const { normalizeSongId } = require('../utils/userIdHelper');
 
 // ดึงเพลย์ลิสต์ทั้งหมดของผู้ใช้ปัจจุบัน
 async function getMyPlaylists(req, res) {
@@ -10,12 +11,12 @@ async function getMyPlaylists(req, res) {
         p.id, p.name, p.created_at,
         COUNT(CASE WHEN s.status = 'approved' THEN 1 END) AS song_count,
         (SELECT s.cover_path FROM playlist_songs ps2 
-         JOIN songs s ON ps2.song_id = s.id 
+         JOIN songs s ON ps2.song_id = s.song_id 
          WHERE ps2.playlist_id = p.id AND s.status = 'approved'
          ORDER BY ps2.added_at DESC LIMIT 1) AS cover_path
       FROM playlists p
       LEFT JOIN playlist_songs ps ON p.id = ps.playlist_id
-      LEFT JOIN songs s ON ps.song_id = s.id
+      LEFT JOIN songs s ON ps.song_id = s.song_id
       WHERE p.user_id = ?
       GROUP BY p.id
       ORDER BY p.created_at DESC
@@ -48,12 +49,12 @@ async function getPlaylistById(req, res) {
     // ตรวจสอบว่าเป็นเจ้าของ หรือเปิดให้อ่าน
     const songs = await db.all(`
       SELECT 
-        s.id, s.title, s.artist, s.category_id, s.uploader_id, s.audio_path, s.cover_path, s.play_count,
+        s.song_id, s.song_id AS id, s.title, s.artist, s.category_id, s.uploader_id, s.audio_path, s.cover_path, s.play_count,
         c.name AS category_name,
         ps.added_at,
-        (SELECT COUNT(*) FROM likes WHERE song_id = s.id AND user_id = ?) > 0 AS is_liked
+        (SELECT COUNT(*) FROM likes WHERE song_id = s.song_id AND user_id = ?) > 0 AS is_liked
       FROM playlist_songs ps
-      JOIN songs s ON ps.song_id = s.id
+      JOIN songs s ON ps.song_id = s.song_id
       LEFT JOIN categories c ON s.category_id = c.category_id
       WHERE ps.playlist_id = ? AND s.status = 'approved'
       ORDER BY ps.added_at ASC
@@ -166,7 +167,8 @@ async function deletePlaylist(req, res) {
 async function addSongToPlaylist(req, res) {
   try {
     const playlistId = req.params.id;
-    const { song_id } = req.body;
+    const { song_id: rawSongId } = req.body;
+    const song_id = normalizeSongId(rawSongId);
     const userId = req.user.id;
 
     if (!song_id) {
@@ -182,7 +184,7 @@ async function addSongToPlaylist(req, res) {
       return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์เพิ่มเพลงลงในเพลย์ลิสต์นี้' });
     }
 
-    const song = await db.get(`SELECT id FROM songs WHERE id = ?`, [song_id]);
+    const song = await db.get(`SELECT song_id FROM songs WHERE song_id = ?`, [song_id]);
     if (!song) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลงที่ต้องการเพิ่ม' });
     }
@@ -216,7 +218,7 @@ async function addSongToPlaylist(req, res) {
 async function removeSongFromPlaylist(req, res) {
   try {
     const playlistId = req.params.id;
-    const songId = req.params.songId;
+    const songId = normalizeSongId(req.params.songId);
     const userId = req.user.id;
 
     const playlist = await db.get(`SELECT * FROM playlists WHERE id = ?`, [playlistId]);

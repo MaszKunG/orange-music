@@ -2,7 +2,7 @@ const db = require('../config/database');
 const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
-const { generateNextUserId, generateNextCategoryId } = require('../utils/userIdHelper');
+const { generateNextUserId, generateNextCategoryId, generateNextSongId } = require('../utils/userIdHelper');
 
 async function initDatabase() {
   console.log('🔄 กำลังเตรียมโครงสร้างฐานข้อมูล StudyMusic...');
@@ -27,7 +27,7 @@ async function initDatabase() {
     );
 
     CREATE TABLE IF NOT EXISTS songs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      song_id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       artist TEXT NOT NULL,
       category_id TEXT,
@@ -57,20 +57,20 @@ async function initDatabase() {
 
     CREATE TABLE IF NOT EXISTS playlist_songs (
       playlist_id INTEGER NOT NULL,
-      song_id INTEGER NOT NULL,
+      song_id TEXT NOT NULL,
       added_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (playlist_id, song_id),
       FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
-      FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
+      FOREIGN KEY (song_id) REFERENCES songs(song_id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS likes (
       user_id TEXT NOT NULL,
-      song_id INTEGER NOT NULL,
+      song_id TEXT NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (user_id, song_id),
       FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
-      FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
+      FOREIGN KEY (song_id) REFERENCES songs(song_id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS notifications (
@@ -78,19 +78,19 @@ async function initDatabase() {
       user_id TEXT NOT NULL,
       title TEXT NOT NULL,
       message TEXT NOT NULL,
-      song_id INTEGER,
+      song_id TEXT,
       is_read INTEGER DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
-      FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
+      FOREIGN KEY (song_id) REFERENCES songs(song_id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS song_audio (
-      song_id INTEGER PRIMARY KEY,
+      song_id TEXT PRIMARY KEY,
       data BLOB NOT NULL,
       mime TEXT NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
+      FOREIGN KEY (song_id) REFERENCES songs(song_id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS password_resets (
@@ -349,6 +349,161 @@ async function initDatabase() {
     console.error('❌ Migration category_id error:', catMigErr.message);
   }
 
+  // Migration: เปลี่ยน songs.id (ตัวเลข) เป็น songs.song_id (S001, S002, ...) พร้อมอัปเดต Foreign Keys
+  try {
+    const songTableInfo = await db.all(`PRAGMA table_info(songs)`);
+    const songCols = songTableInfo.map(c => c.name);
+    if (songCols.includes('id') && !songCols.includes('song_id')) {
+      console.log('🔄 กำลังอัปเกรดตาราง songs: เปลี่ยน id เป็น song_id (S001, S002, ...)');
+      await db.exec(`
+        PRAGMA foreign_keys = OFF;
+
+        CREATE TABLE songs_id_new (
+          song_id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          artist TEXT NOT NULL,
+          category_id TEXT,
+          uploader_id TEXT,
+          description TEXT,
+          lyrics TEXT,
+          audio_path TEXT NOT NULL,
+          cover_path TEXT,
+          play_count INTEGER DEFAULT 0,
+          status TEXT CHECK(status IN ('pending', 'approved', 'rejected')) NOT NULL DEFAULT 'pending',
+          reviewed_by TEXT,
+          reviewed_at DATETIME,
+          reject_reason TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          youtube_id TEXT,
+          source_type TEXT DEFAULT 'file',
+          language TEXT DEFAULT NULL,
+          FOREIGN KEY (category_id) REFERENCES categories(category_id) ON DELETE SET NULL,
+          FOREIGN KEY (uploader_id) REFERENCES users(user_id) ON DELETE CASCADE,
+          FOREIGN KEY (reviewed_by) REFERENCES users(user_id) ON DELETE SET NULL
+        );
+
+        INSERT INTO songs_id_new (
+          song_id, title, artist, category_id, uploader_id, description, lyrics,
+          audio_path, cover_path, play_count, status, reviewed_by, reviewed_at,
+          reject_reason, created_at, youtube_id, source_type, language
+        )
+        SELECT
+          CASE
+            WHEN id < 10 THEN 'S00' || id
+            WHEN id < 100 THEN 'S0' || id
+            ELSE 'S' || id
+          END,
+          title, artist, category_id, uploader_id, description, lyrics,
+          audio_path, cover_path, play_count, status, reviewed_by, reviewed_at,
+          reject_reason, created_at, youtube_id, source_type, language
+        FROM songs;
+
+        CREATE TABLE playlist_songs_new (
+          playlist_id INTEGER NOT NULL,
+          song_id TEXT NOT NULL,
+          added_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (playlist_id, song_id),
+          FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
+          FOREIGN KEY (song_id) REFERENCES songs(song_id) ON DELETE CASCADE
+        );
+
+        INSERT INTO playlist_songs_new (playlist_id, song_id, added_at)
+        SELECT
+          playlist_id,
+          CASE
+            WHEN CAST(song_id AS INTEGER) < 10 THEN 'S00' || CAST(song_id AS INTEGER)
+            WHEN CAST(song_id AS INTEGER) < 100 THEN 'S0' || CAST(song_id AS INTEGER)
+            ELSE 'S' || CAST(song_id AS INTEGER)
+          END,
+          added_at
+        FROM playlist_songs;
+
+        CREATE TABLE likes_song_new (
+          user_id TEXT NOT NULL,
+          song_id TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (user_id, song_id),
+          FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+          FOREIGN KEY (song_id) REFERENCES songs(song_id) ON DELETE CASCADE
+        );
+
+        INSERT INTO likes_song_new (user_id, song_id, created_at)
+        SELECT
+          user_id,
+          CASE
+            WHEN CAST(song_id AS INTEGER) < 10 THEN 'S00' || CAST(song_id AS INTEGER)
+            WHEN CAST(song_id AS INTEGER) < 100 THEN 'S0' || CAST(song_id AS INTEGER)
+            ELSE 'S' || CAST(song_id AS INTEGER)
+          END,
+          created_at
+        FROM likes;
+
+        CREATE TABLE notifications_song_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          message TEXT NOT NULL,
+          song_id TEXT,
+          is_read INTEGER DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+          FOREIGN KEY (song_id) REFERENCES songs(song_id) ON DELETE CASCADE
+        );
+
+        INSERT INTO notifications_song_new (id, user_id, title, message, song_id, is_read, created_at)
+        SELECT
+          id, user_id, title, message,
+          CASE
+            WHEN song_id IS NOT NULL THEN (
+              CASE
+                WHEN CAST(song_id AS INTEGER) < 10 THEN 'S00' || CAST(song_id AS INTEGER)
+                WHEN CAST(song_id AS INTEGER) < 100 THEN 'S0' || CAST(song_id AS INTEGER)
+                ELSE 'S' || CAST(song_id AS INTEGER)
+              END
+            )
+            ELSE NULL
+          END,
+          is_read, created_at
+        FROM notifications;
+
+        CREATE TABLE song_audio_new (
+          song_id TEXT PRIMARY KEY,
+          data BLOB NOT NULL,
+          mime TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (song_id) REFERENCES songs(song_id) ON DELETE CASCADE
+        );
+
+        INSERT INTO song_audio_new (song_id, data, mime, created_at)
+        SELECT
+          CASE
+            WHEN CAST(song_id AS INTEGER) < 10 THEN 'S00' || CAST(song_id AS INTEGER)
+            WHEN CAST(song_id AS INTEGER) < 100 THEN 'S0' || CAST(song_id AS INTEGER)
+            ELSE 'S' || CAST(song_id AS INTEGER)
+          END,
+          data, mime, created_at
+        FROM song_audio;
+
+        DROP TABLE song_audio;
+        DROP TABLE notifications;
+        DROP TABLE likes;
+        DROP TABLE playlist_songs;
+        DROP TABLE songs;
+
+        ALTER TABLE songs_id_new RENAME TO songs;
+        ALTER TABLE playlist_songs_new RENAME TO playlist_songs;
+        ALTER TABLE likes_song_new RENAME TO likes;
+        ALTER TABLE notifications_song_new RENAME TO notifications;
+        ALTER TABLE song_audio_new RENAME TO song_audio;
+
+        PRAGMA foreign_keys = ON;
+      `);
+      console.log('✅ อัปเกรดตาราง songs เป็น song_id (S001, S002, ...) สำเร็จ!');
+    }
+  } catch (songMigErr) {
+    console.error('❌ Migration song_id error:', songMigErr.message);
+  }
+
   console.log('✅ ตารางฐานข้อมูลพร้อมใช้งาน');
 
   // ซ่อมแซมรูปภาพปกที่เป็น Dead Links จาก Unsplash ให้อัปเดตเป็นภาพที่ใช้งานได้ถาวร
@@ -600,15 +755,16 @@ async function initDatabase() {
 
     const songIds = [];
     for (const song of sampleSongs) {
-      const res = await db.run(`
-        INSERT INTO songs (title, artist, category_id, uploader_id, description, lyrics, audio_path, cover_path, play_count, status, reviewed_by, reviewed_at, reject_reason)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      const nextSongId = await generateNextSongId(db);
+      await db.run(`
+        INSERT INTO songs (song_id, title, artist, category_id, uploader_id, description, lyrics, audio_path, cover_path, play_count, status, reviewed_by, reviewed_at, reject_reason)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
-        song.title, song.artist, song.category_id, song.uploader_id, song.description,
+        nextSongId, song.title, song.artist, song.category_id, song.uploader_id, song.description,
         song.lyrics, song.audio_path, song.cover_path, song.play_count,
         song.status, song.reviewed_by, song.reviewed_at, song.reject_reason
       ]);
-      songIds.push(res.id);
+      songIds.push(nextSongId);
     }
 
     // 6. Seed Playlist สำหรับ user (เฉพาะเพลงที่ approved)
