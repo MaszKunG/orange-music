@@ -94,7 +94,7 @@ async function initDatabase() {
     );
 
     CREATE TABLE IF NOT EXISTS password_resets (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      passwordreset_id TEXT PRIMARY KEY,
       email TEXT NOT NULL,
       otp TEXT NOT NULL,
       expires_at DATETIME NOT NULL,
@@ -562,6 +562,41 @@ async function initDatabase() {
     }
   } catch (plMigErr) {
     console.error('❌ Migration playlist_id error:', plMigErr.message);
+  }
+
+  // Migration: เปลี่ยน password_resets.id (ตัวเลข) เป็น password_resets.passwordreset_id (PS001, PS002, ...)
+  try {
+    const prTableInfo = await db.all(`PRAGMA table_info(password_resets)`);
+    const prCols = prTableInfo.map(c => c.name);
+    if (prCols.includes('id') && !prCols.includes('passwordreset_id')) {
+      console.log('🔄 กำลังอัปเกรดตาราง password_resets: เปลี่ยน id เป็น passwordreset_id (PS001, PS002, ...)');
+      await db.exec(`
+        CREATE TABLE password_resets_new (
+          passwordreset_id TEXT PRIMARY KEY,
+          email TEXT NOT NULL,
+          otp TEXT NOT NULL,
+          expires_at DATETIME NOT NULL,
+          used INTEGER DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        INSERT INTO password_resets_new (passwordreset_id, email, otp, expires_at, used, created_at)
+        SELECT
+          CASE
+            WHEN id < 10 THEN 'PS00' || id
+            WHEN id < 100 THEN 'PS0' || id
+            ELSE 'PS' || id
+          END,
+          email, otp, expires_at, used, created_at
+        FROM password_resets;
+
+        DROP TABLE password_resets;
+        ALTER TABLE password_resets_new RENAME TO password_resets;
+      `);
+      console.log('✅ อัปเกรดตาราง password_resets เป็น passwordreset_id (PS001, PS002, ...) สำเร็จ!');
+    }
+  } catch (prMigErr) {
+    console.error('❌ Migration passwordreset_id error:', prMigErr.message);
   }
 
   console.log('✅ ตารางฐานข้อมูลพร้อมใช้งาน');

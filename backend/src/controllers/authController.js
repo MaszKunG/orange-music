@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = require('../middlewares/authMiddleware');
 const { saveUploadedFile } = require('../services/storageService');
 const { sendPasswordResetEmail } = require('../services/emailService');
-const { generateNextUserId } = require('../utils/userIdHelper');
+const { generateNextUserId, generateNextPasswordResetId } = require('../utils/userIdHelper');
 
 // สมัครสมาชิก (เฉพาะบทบาท 'user' หรือ 'uploader')
 async function register(req, res) {
@@ -234,9 +234,10 @@ async function forgotPassword(req, res) {
     );
 
     // บันทึก OTP ใหม่ลงในฐานข้อมูล
+    const resetId = await generateNextPasswordResetId(db);
     await db.run(
-      `INSERT INTO password_resets (email, otp, expires_at) VALUES (?, ?, ?)`,
-      [cleanEmail, otp, expiresAt]
+      `INSERT INTO password_resets (passwordreset_id, email, otp, expires_at) VALUES (?, ?, ?, ?)`,
+      [resetId, cleanEmail, otp, expiresAt]
     );
 
     // ส่งอีเมลพร้อมรหัสยืนยัน OTP อัตโนมัติในเบื้องหลัง (Non-blocking background)
@@ -354,8 +355,8 @@ async function resetPassword(req, res) {
 
     // ทำเครื่องหมายว่า OTP นี้ถูกใช้งานแล้ว
     await db.run(
-      `UPDATE password_resets SET used = 1 WHERE id = ?`,
-      [record.id]
+      `UPDATE password_resets SET used = 1 WHERE passwordreset_id = ?`,
+      [record.passwordreset_id]
     );
 
     return res.json({

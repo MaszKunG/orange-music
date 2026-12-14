@@ -146,6 +146,31 @@ async function generateNextPlaylistId(db) {
   return formatPlaylistId(maxNum + 1);
 }
 
+/**
+ * แปลงเลข ID (เช่น 1, 14) เป็นรหัส passwordreset_id รูปแบบ PS001, PS014
+ */
+function formatPasswordResetId(num) {
+  const n = Number(num);
+  if (!Number.isFinite(n) || n < 1) return 'PS001';
+  return `PS${String(n).padStart(3, '0')}`;
+}
+
+/**
+ * สร้างรหัส passwordreset_id ถัดไปอัตโนมัติ (เช่น PS001 -> PS002 -> ... -> PS019)
+ */
+async function generateNextPasswordResetId(db) {
+  const rows = await db.all(`SELECT passwordreset_id FROM password_resets WHERE passwordreset_id LIKE 'PS%'`);
+  let maxNum = 0;
+  for (const row of rows) {
+    const match = String(row.passwordreset_id || '').match(/^PS(\d+)$/i);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return formatPasswordResetId(maxNum + 1);
+}
+
 module.exports = {
   formatUserId,
   normalizeUserId,
@@ -159,4 +184,6 @@ module.exports = {
   formatPlaylistId,
   normalizePlaylistId,
   generateNextPlaylistId,
+  formatPasswordResetId,
+  generateNextPasswordResetId,
 };
