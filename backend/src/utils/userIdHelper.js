@@ -109,6 +109,43 @@ async function generateNextSongId(db) {
   return formatSongId(maxNum + 1);
 }
 
+/**
+ * แปลงเลข ID (เช่น 1, 5, 12) เป็นรหัสเพลย์ลิสต์รูปแบบ PL001, PL005, PL012
+ */
+function formatPlaylistId(num) {
+  const n = Number(num);
+  if (!Number.isFinite(n) || n < 1) return 'PL001';
+  return `PL${String(n).padStart(3, '0')}`;
+}
+
+/**
+ * แปลงรหัสเพลย์ลิสต์ที่อาจเป็นตัวเลข (เช่น 1) หรือรูปแบบใหม่ ('PL001') ให้เป็น 'PL001'
+ */
+function normalizePlaylistId(val) {
+  if (val === null || val === undefined || val === '') return val;
+  const str = String(val).trim();
+  if (/^\d+$/.test(str)) {
+    return formatPlaylistId(parseInt(str, 10));
+  }
+  return str;
+}
+
+/**
+ * สร้างรหัส playlist_id ถัดไปอัตโนมัติ (เช่น PL001 -> PL002 -> ... -> PL006)
+ */
+async function generateNextPlaylistId(db) {
+  const rows = await db.all(`SELECT playlist_id FROM playlists WHERE playlist_id LIKE 'PL%'`);
+  let maxNum = 0;
+  for (const row of rows) {
+    const match = String(row.playlist_id || '').match(/^PL(\d+)$/i);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return formatPlaylistId(maxNum + 1);
+}
+
 module.exports = {
   formatUserId,
   normalizeUserId,
@@ -119,4 +156,7 @@ module.exports = {
   formatSongId,
   normalizeSongId,
   generateNextSongId,
+  formatPlaylistId,
+  normalizePlaylistId,
+  generateNextPlaylistId,
 };

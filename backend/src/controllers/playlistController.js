@@ -1,5 +1,5 @@
 const db = require('../config/database');
-const { normalizeSongId } = require('../utils/userIdHelper');
+const { normalizeSongId, normalizePlaylistId, generateNextPlaylistId } = require('../utils/userIdHelper');
 
 // ดึงเพลย์ลิสต์ทั้งหมดของผู้ใช้ปัจจุบัน
 async function getMyPlaylists(req, res) {
@@ -8,17 +8,17 @@ async function getMyPlaylists(req, res) {
 
     const playlists = await db.all(`
       SELECT 
-        p.id, p.name, p.created_at,
+        p.playlist_id, p.playlist_id AS id, p.name, p.created_at,
         COUNT(CASE WHEN s.status = 'approved' THEN 1 END) AS song_count,
         (SELECT s.cover_path FROM playlist_songs ps2 
          JOIN songs s ON ps2.song_id = s.song_id 
-         WHERE ps2.playlist_id = p.id AND s.status = 'approved'
+         WHERE ps2.playlist_id = p.playlist_id AND s.status = 'approved'
          ORDER BY ps2.added_at DESC LIMIT 1) AS cover_path
       FROM playlists p
-      LEFT JOIN playlist_songs ps ON p.id = ps.playlist_id
+      LEFT JOIN playlist_songs ps ON p.playlist_id = ps.playlist_id
       LEFT JOIN songs s ON ps.song_id = s.song_id
       WHERE p.user_id = ?
-      GROUP BY p.id
+      GROUP BY p.playlist_id
       ORDER BY p.created_at DESC
     `, [userId]);
 
@@ -32,14 +32,14 @@ async function getMyPlaylists(req, res) {
 // ดึงรายละเอียดเพลย์ลิสต์พร้อมเพลงทั้งหมดในเพลย์ลิสต์
 async function getPlaylistById(req, res) {
   try {
-    const playlistId = req.params.id;
+    const playlistId = normalizePlaylistId(req.params.id);
     const currentUserId = req.user.id;
 
     const playlist = await db.get(`
-      SELECT p.*, u.full_name AS creator_name
+      SELECT p.*, p.playlist_id AS id, u.full_name AS creator_name
       FROM playlists p
       JOIN users u ON p.user_id = u.user_id
-      WHERE p.id = ?
+      WHERE p.playlist_id = ?
     `, [playlistId]);
 
     if (!playlist) {
@@ -83,12 +83,13 @@ async function createPlaylist(req, res) {
       return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อเพลย์ลิสต์' });
     }
 
-    const result = await db.run(
-      `INSERT INTO playlists (user_id, name) VALUES (?, ?)`,
-      [userId, name.trim()]
+    const newPlaylistId = await generateNextPlaylistId(db);
+    await db.run(
+      `INSERT INTO playlists (playlist_id, user_id, name) VALUES (?, ?, ?)`,
+      [newPlaylistId, userId, name.trim()]
     );
 
-    const newPlaylist = await db.get(`SELECT * FROM playlists WHERE id = ?`, [result.id]);
+    const newPlaylist = await db.get(`SELECT *, playlist_id AS id FROM playlists WHERE playlist_id = ?`, [newPlaylistId]);
 
     return res.status(201).json({
       success: true,
@@ -104,7 +105,7 @@ async function createPlaylist(req, res) {
 // เปลี่ยนชื่อเพลย์ลิสต์
 async function updatePlaylist(req, res) {
   try {
-    const playlistId = req.params.id;
+    const playlistId = normalizePlaylistId(req.params.id);
     const { name } = req.body;
     const userId = req.user.id;
 
@@ -112,7 +113,7 @@ async function updatePlaylist(req, res) {
       return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อเพลย์ลิสต์' });
     }
 
-    const playlist = await db.get(`SELECT * FROM playlists WHERE id = ?`, [playlistId]);
+    const playlist = await db.get(`SELECT * FROM playlists WHERE playlist_id = ?`, [playlistId]);
     if (!playlist) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลย์ลิสต์' });
     }
@@ -121,9 +122,9 @@ async function updatePlaylist(req, res) {
       return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์แก้ไขเพลย์ลิสต์นี้' });
     }
 
-    await db.run(`UPDATE playlists SET name = ? WHERE id = ?`, [name.trim(), playlistId]);
+    await db.run(`UPDATE playlists SET name = ? WHERE playlist_id = ?`, [name.trim(), playlistId]);
 
-    const updated = await db.get(`SELECT * FROM playlists WHERE id = ?`, [playlistId]);
+    const updated = await db.get(`SELECT *, playlist_id AS id FROM playlists WHERE playlist_id = ?`, [playlistId]);
 
     return res.json({
       success: true,
@@ -139,10 +140,10 @@ async function updatePlaylist(req, res) {
 // ลบเพลย์ลิสต์
 async function deletePlaylist(req, res) {
   try {
-    const playlistId = req.params.id;
+    const playlistId = normalizePlaylistId(req.params.id);
     const userId = req.user.id;
 
-    const playlist = await db.get(`SELECT * FROM playlists WHERE id = ?`, [playlistId]);
+    const playlist = await db.get(`SELECT * FROM playlists WHERE playlist_id = ?`, [playlistId]);
     if (!playlist) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลย์ลิสต์' });
     }
@@ -151,7 +152,7 @@ async function deletePlaylist(req, res) {
       return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์ลบเพลย์ลิสต์นี้' });
     }
 
-    await db.run(`DELETE FROM playlists WHERE id = ?`, [playlistId]);
+    await db.run(`DELETE FROM playlists WHERE playlist_id = ?`, [playlistId]);
 
     return res.json({
       success: true,
@@ -166,7 +167,7 @@ async function deletePlaylist(req, res) {
 // เพิ่มเพลงลงในเพลย์ลิสต์
 async function addSongToPlaylist(req, res) {
   try {
-    const playlistId = req.params.id;
+    const playlistId = normalizePlaylistId(req.params.id);
     const { song_id: rawSongId } = req.body;
     const song_id = normalizeSongId(rawSongId);
     const userId = req.user.id;
@@ -175,7 +176,7 @@ async function addSongToPlaylist(req, res) {
       return res.status(400).json({ success: false, message: 'กรุณาระบุเพลงที่ต้องการเพิ่ม' });
     }
 
-    const playlist = await db.get(`SELECT * FROM playlists WHERE id = ?`, [playlistId]);
+    const playlist = await db.get(`SELECT * FROM playlists WHERE playlist_id = ?`, [playlistId]);
     if (!playlist) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลย์ลิสต์' });
     }
@@ -217,11 +218,11 @@ async function addSongToPlaylist(req, res) {
 // ลบเพลงออกจากเพลย์ลิสต์
 async function removeSongFromPlaylist(req, res) {
   try {
-    const playlistId = req.params.id;
+    const playlistId = normalizePlaylistId(req.params.id);
     const songId = normalizeSongId(req.params.songId);
     const userId = req.user.id;
 
-    const playlist = await db.get(`SELECT * FROM playlists WHERE id = ?`, [playlistId]);
+    const playlist = await db.get(`SELECT * FROM playlists WHERE playlist_id = ?`, [playlistId]);
     if (!playlist) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลย์ลิสต์' });
     }

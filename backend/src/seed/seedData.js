@@ -2,7 +2,7 @@ const db = require('../config/database');
 const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
-const { generateNextUserId, generateNextCategoryId, generateNextSongId } = require('../utils/userIdHelper');
+const { generateNextUserId, generateNextCategoryId, generateNextSongId, generateNextPlaylistId } = require('../utils/userIdHelper');
 
 async function initDatabase() {
   console.log('🔄 กำลังเตรียมโครงสร้างฐานข้อมูล StudyMusic...');
@@ -48,7 +48,7 @@ async function initDatabase() {
     );
 
     CREATE TABLE IF NOT EXISTS playlists (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      playlist_id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
       name TEXT NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -56,11 +56,11 @@ async function initDatabase() {
     );
 
     CREATE TABLE IF NOT EXISTS playlist_songs (
-      playlist_id INTEGER NOT NULL,
+      playlist_id TEXT NOT NULL,
       song_id TEXT NOT NULL,
       added_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (playlist_id, song_id),
-      FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
+      FOREIGN KEY (playlist_id) REFERENCES playlists(playlist_id) ON DELETE CASCADE,
       FOREIGN KEY (song_id) REFERENCES songs(song_id) ON DELETE CASCADE
     );
 
@@ -504,6 +504,66 @@ async function initDatabase() {
     console.error('❌ Migration song_id error:', songMigErr.message);
   }
 
+  // Migration: เปลี่ยน playlists.id (ตัวเลข) เป็น playlists.playlist_id (PL001, PL002, ...) พร้อมอัปเดต Foreign Key ใน playlist_songs
+  try {
+    const plTableInfo = await db.all(`PRAGMA table_info(playlists)`);
+    const plCols = plTableInfo.map(c => c.name);
+    if (plCols.includes('id') && !plCols.includes('playlist_id')) {
+      console.log('🔄 กำลังอัปเกรดตาราง playlists: เปลี่ยน id เป็น playlist_id (PL001, PL002, ...)');
+      await db.exec(`
+        PRAGMA foreign_keys = OFF;
+
+        CREATE TABLE playlists_id_new (
+          playlist_id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+        );
+
+        INSERT INTO playlists_id_new (playlist_id, user_id, name, created_at)
+        SELECT
+          CASE
+            WHEN id < 10 THEN 'PL00' || id
+            WHEN id < 100 THEN 'PL0' || id
+            ELSE 'PL' || id
+          END,
+          user_id, name, created_at
+        FROM playlists;
+
+        CREATE TABLE playlist_songs_pl_new (
+          playlist_id TEXT NOT NULL,
+          song_id TEXT NOT NULL,
+          added_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (playlist_id, song_id),
+          FOREIGN KEY (playlist_id) REFERENCES playlists(playlist_id) ON DELETE CASCADE,
+          FOREIGN KEY (song_id) REFERENCES songs(song_id) ON DELETE CASCADE
+        );
+
+        INSERT INTO playlist_songs_pl_new (playlist_id, song_id, added_at)
+        SELECT
+          CASE
+            WHEN CAST(playlist_id AS INTEGER) < 10 THEN 'PL00' || CAST(playlist_id AS INTEGER)
+            WHEN CAST(playlist_id AS INTEGER) < 100 THEN 'PL0' || CAST(playlist_id AS INTEGER)
+            ELSE 'PL' || CAST(playlist_id AS INTEGER)
+          END,
+          song_id, added_at
+        FROM playlist_songs;
+
+        DROP TABLE playlist_songs;
+        DROP TABLE playlists;
+
+        ALTER TABLE playlists_id_new RENAME TO playlists;
+        ALTER TABLE playlist_songs_pl_new RENAME TO playlist_songs;
+
+        PRAGMA foreign_keys = ON;
+      `);
+      console.log('✅ อัปเกรดตาราง playlists เป็น playlist_id (PL001, PL002, ...) สำเร็จ!');
+    }
+  } catch (plMigErr) {
+    console.error('❌ Migration playlist_id error:', plMigErr.message);
+  }
+
   console.log('✅ ตารางฐานข้อมูลพร้อมใช้งาน');
 
   // ซ่อมแซมรูปภาพปกที่เป็น Dead Links จาก Unsplash ให้อัปเดตเป็นภาพที่ใช้งานได้ถาวร
@@ -768,13 +828,14 @@ async function initDatabase() {
     }
 
     // 6. Seed Playlist สำหรับ user (เฉพาะเพลงที่ approved)
-    const playlistRes = await db.run(`
-      INSERT INTO playlists (user_id, name)
-      VALUES (?, ?)
-    `, [userResult.id, 'เพลย์ลิสต์อ่านหนังสือเตรียมสอบ Midterm 🍊']);
+    const firstPlaylistId = await generateNextPlaylistId(db);
+    await db.run(`
+      INSERT INTO playlists (playlist_id, user_id, name)
+      VALUES (?, ?, ?)
+    `, [firstPlaylistId, userResult.id, 'เพลย์ลิสต์อ่านหนังสือเตรียมสอบ Midterm 🍊']);
 
-    await db.run(`INSERT INTO playlist_songs (playlist_id, song_id) VALUES (?, ?)`, [playlistRes.id, songIds[1]]);
-    await db.run(`INSERT INTO playlist_songs (playlist_id, song_id) VALUES (?, ?)`, [playlistRes.id, songIds[3]]);
+    await db.run(`INSERT INTO playlist_songs (playlist_id, song_id) VALUES (?, ?)`, [firstPlaylistId, songIds[1]]);
+    await db.run(`INSERT INTO playlist_songs (playlist_id, song_id) VALUES (?, ?)`, [firstPlaylistId, songIds[3]]);
 
     // 7. Seed Like เพลงสำหรับ user
     await db.run(`INSERT INTO likes (user_id, song_id) VALUES (?, ?)`, [userResult.id, songIds[0]]);
