@@ -25,17 +25,17 @@ export default {
           dark: 'var(--theme-accent-dark, #1D4ED8)'
         },
         dark: {
-          base: '#121212',     // Level 0 Base background
-          surface: '#181818',  // Level 1 Cards & Panels
-          card: '#1F1F1F',     // Level 2 Interactive cards
-          elevated: '#282828', // Level 3 Popovers, Modals
-          border: '#333333',
-          borderSubtle: '#222222'
+          base: 'rgb(var(--bg-base-rgb, 18 18 18) / <alpha-value>)',         // Level 0 Base background
+          surface: 'rgb(var(--bg-surface-rgb, 24 24 24) / <alpha-value>)',   // Level 1 Cards & Panels
+          card: 'rgb(var(--bg-card-rgb, 31 31 31) / <alpha-value>)',         // Level 2 Interactive cards
+          elevated: 'rgb(var(--bg-elevated-rgb, 40 40 40) / <alpha-value>)', // Level 3 Popovers, Modals
+          border: 'rgb(var(--border-main-rgb, 51 51 51) / <alpha-value>)',
+          borderSubtle: 'rgb(var(--border-subtle-rgb, 34 34 34) / <alpha-value>)'
         },
         text: {
-          main: '#FFFFFF',
-          sub: '#B3B3B3',
-          muted: '#7C7C7C'
+          main: 'rgb(var(--text-main-rgb, 255 255 255) / <alpha-value>)',
+          sub: 'rgb(var(--text-sub-rgb, 179 179 179) / <alpha-value>)',
+          muted: 'rgb(var(--text-muted-rgb, 124 124 124) / <alpha-value>)'
         }
       },
       boxShadow: {

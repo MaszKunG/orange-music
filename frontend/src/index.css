@@ -6,6 +6,54 @@
 
 :root {
   color-scheme: dark;
+  --bg-base-rgb: 18 18 18;
+  --bg-surface-rgb: 24 24 24;
+  --bg-card-rgb: 31 31 31;
+  --bg-elevated-rgb: 40 40 40;
+  --border-main-rgb: 51 51 51;
+  --border-subtle-rgb: 34 34 34;
+  --text-main-rgb: 255 255 255;
+  --text-sub-rgb: 179 179 179;
+  --text-muted-rgb: 124 124 124;
+}
+
+html.light-mode {
+  color-scheme: light;
+  --bg-base-rgb: 244 246 250;
+  --bg-surface-rgb: 255 255 255;
+  --bg-card-rgb: 241 245 249;
+  --bg-elevated-rgb: 226 232 240;
+  --border-main-rgb: 203 213 225;
+  --border-subtle-rgb: 226 232 240;
+  --text-main-rgb: 15 23 42;
+  --text-sub-rgb: 71 85 105;
+  --text-muted-rgb: 100 116 139;
+}
+
+html.light-mode body {
+  background-color: #F4F6FA;
+  color: #0F172A;
+}
+
+html.light-mode ::-webkit-scrollbar-track {
+  background: #F4F6FA;
+}
+
+html.light-mode ::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+}
+
+html.light-mode ::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* ปรับตัวอักษร text-white ให้เป็นสีเข้มในโหมดกลางวัน (ยกเว้นปุ่มสีเข้ม/ปุ่มสีและโอเวอร์เลย์บนรูป) */
+html.light-mode .text-white:not(.bg-red-600):not(.bg-red-500):not(.bg-green-600):not(.bg-emerald-600):not(.bg-blue-600):not([class*="bg-black"]):not([class*="bg-red-"]) {
+  color: #0F172A;
+}
+
+html.light-mode .bg-gradient-to-br.from-\[\#0B1528\] {
+  --tw-gradient-from: #E0ECFF var(--tw-gradient-from-position);
 }
 
 html {

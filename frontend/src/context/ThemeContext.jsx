@@ -194,6 +194,10 @@ export function ThemeProvider({ children }) {
     return localStorage.getItem('studymusic_theme_v2') || 'darkblue';
   });
 
+  const [colorMode, setColorMode] = useState(() => {
+    return localStorage.getItem('studymusic_color_mode') || 'dark';
+  });
+
   const [wallpaperId, setWallpaperId] = useState(() => {
     return localStorage.getItem('orange_music_wallpaper') || 'default';
   });
@@ -247,6 +251,23 @@ export function ThemeProvider({ children }) {
     localStorage.setItem('studymusic_theme_v2', currentTheme.id);
   }, [currentTheme]);
 
+  // อัปเดตโหมดกลางวัน / กลางคืน บน documentElement
+  useEffect(() => {
+    const root = document.documentElement;
+    if (colorMode === 'light') {
+      root.classList.add('light-mode');
+      root.classList.remove('dark');
+    } else {
+      root.classList.remove('light-mode');
+      root.classList.add('dark');
+    }
+    localStorage.setItem('studymusic_color_mode', colorMode);
+  }, [colorMode]);
+
+  const toggleColorMode = () => {
+    setColorMode((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
   // บันทึก Wallpaper เมื่อมีการเปลี่ยนแปลง
   useEffect(() => {
     localStorage.setItem('orange_music_wallpaper', currentWallpaper.id);
@@ -281,6 +302,7 @@ export function ThemeProvider({ children }) {
 
   const resetToDefault = () => {
     setThemeId('darkblue');
+    setColorMode('dark');
     setWallpaperId('default');
     setOverlayOpacity(80);
   };
@@ -288,6 +310,8 @@ export function ThemeProvider({ children }) {
   return (
     <ThemeContext.Provider value={{
       themeId,
+      colorMode,
+      toggleColorMode,
       wallpaperId,
       currentTheme,
       currentWallpaper,

@@ -8,6 +8,7 @@ import {
   Check, 
   Sparkles, 
   Moon, 
+  Sun,
   Disc3,
   UploadCloud,
   Link2,
@@ -23,6 +24,8 @@ export default function ThemeModal() {
     isThemeModalOpen,
     setIsThemeModalOpen,
     themeId,
+    colorMode,
+    toggleColorMode,
     wallpaperId,
     selectTheme,
     selectWallpaper,
@@ -212,6 +215,41 @@ export default function ThemeModal() {
                   </button>
                 );
               })}
+
+              {/* ปุ่มสลับโหมดกลางวัน / กลางคืน แบบคลิกเดียว */}
+              <button
+                type="button"
+                onClick={toggleColorMode}
+                title="คลิกเพื่อสลับโหมดกลางวัน / กลางคืน"
+                className={`p-3 rounded-2xl border text-left transition-all duration-200 flex items-center space-x-3 group ${
+                  colorMode === 'light'
+                    ? 'bg-amber-400/15 border-amber-400/60 ring-2 ring-amber-400/40 shadow-md'
+                    : 'bg-dark-card/60 hover:bg-dark-card border-dark-borderSubtle hover:border-orange-500/50'
+                }`}
+              >
+                <div
+                  className={`w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center shadow-sm transition-transform group-hover:scale-110 ${
+                    colorMode === 'light'
+                      ? 'bg-amber-400 text-black shadow-[0_0_10px_rgba(251,191,36,0.5)]'
+                      : 'bg-slate-700 text-amber-300'
+                  }`}
+                >
+                  {colorMode === 'light' ? (
+                    <Sun className="w-4 h-4 stroke-[2.5]" />
+                  ) : (
+                    <Moon className="w-4 h-4 stroke-[2.5]" />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-white truncate">
+                    {colorMode === 'light' ? 'โหมดกลางวัน' : 'โหมดกลางคืน'}
+                  </p>
+                  <p className="text-[10px] text-text-sub truncate">
+                    {colorMode === 'light' ? '☀️ คลิกสลับกลางคืน' : '🌙 คลิกสลับกลางวัน'}
+                  </p>
+                </div>
+              </button>
             </div>
           </div>
 
