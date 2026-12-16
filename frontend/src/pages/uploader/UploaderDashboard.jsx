@@ -17,7 +17,7 @@ export default function UploaderDashboard() {
     if (!user) return;
     try {
       setLoading(true);
-      const res = await api.get(`/songs?uploader_id=${user.id}`);
+      const res = await api.get(`/songs?uploader_id=${user.id}&limit=1000`);
       if (res.success) {
         setSongs(res.songs);
       }
