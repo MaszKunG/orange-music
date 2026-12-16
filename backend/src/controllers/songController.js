@@ -7,7 +7,7 @@ const { normalizeCategoryId, normalizeSongId, generateNextSongId } = require('..
 // ดึงรายการเพลงทั้งหมด (พร้อมระบบ Filter, ค้นหา, เรียงลำดับ, และการตรวจสอบสถานะ Approval)
 async function getAllSongs(req, res) {
   try {
-    const { search, category_id, sort, uploader_id, status, language, limit = 500, offset = 0 } = req.query;
+    const { search, category_id, sort, uploader_id, status, language, limit = 10000, offset = 0 } = req.query;
     const currentUser = req.user || null;
     const currentUserId = currentUser ? currentUser.id : null;
     const isAdmin = currentUser && currentUser.role === 'admin';

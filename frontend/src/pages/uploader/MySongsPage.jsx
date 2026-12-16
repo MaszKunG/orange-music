@@ -54,7 +54,7 @@ export default function MySongsPage() {
     if (!user) return;
     try {
       setLoading(true);
-      const res = await api.get(`/songs?uploader_id=${user.id}&limit=1000`);
+      const res = await api.get(`/songs?uploader_id=${user.id}&limit=10000`);
       if (res.success) setSongs(res.songs);
     } catch (err) {
       showToast('ไม่สามารถโหลดรายการเพลงได้', 'error');

@@ -219,7 +219,7 @@ export function PlayerProvider({ children }) {
       queueIndexRef.current = 0;
 
       // โหลดเพลงทั้งหมดมาต่อคิวอัตโนมัติ เพื่อให้ฟังเพลงต่อเนื่องได้ไม่มีสะดุด
-      api.get('/songs?limit=50').then((res) => {
+      api.get('/songs?limit=10000').then((res) => {
         if (res.success && res.songs && res.songs.length > 1) {
           const others = res.songs.filter((s) => s.id !== song.id);
           const autoQueue = [song, ...others];
@@ -373,7 +373,7 @@ export function PlayerProvider({ children }) {
     // ถ้าไม่มีคิว หรือคิวมีแค่ 1 เพลง ให้ลองดึงเพลงทั้งหมดมาเติมคิว
     if (!currentQueue || currentQueue.length <= 1) {
       try {
-        const res = await api.get('/songs?limit=50');
+        const res = await api.get('/songs?limit=10000');
         if (res.success && res.songs && res.songs.length > 0) {
           currentQueue = res.songs;
           setQueue(currentQueue);
