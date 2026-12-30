@@ -99,7 +99,8 @@ Cloudflare R2 เข้ากันได้กับ AWS S3 API 100% และ 
 | Key | Value ตัวอย่าง | คำอธิบาย |
 |-----|----------------|----------|
 | `NODE_ENV` | `production` | โหมดรัน |
-| `JWT_SECRET` | `orange_music_prod_secret_2026_xyz` | รหัสลับความปลอดภัย JWT |
+| `JWT_SECRET` | *(ข้อความสุ่มยาว 32 ตัวขึ้นไป ห้ามใช้ค่าตัวอย่าง)* | รหัสลับความปลอดภัย JWT |
+| `ADMIN_INITIAL_PASSWORD` | *(ตั้งเอง)* | รหัสผ่านแรกของบัญชี `Masz` ใช้เฉพาะตอนสร้างฐานข้อมูลใหม่ |
 | `TURSO_DATABASE_URL` | `libsql://orange-music-xxx.turso.io` | จากขั้นตอนที่ 1 |
 | `TURSO_AUTH_TOKEN` | `eyJhbGciOi...` | จากขั้นตอนที่ 1 |
 | `R2_ACCOUNT_ID` | `c2a6881...` | จากขั้นตอนที่ 2 |

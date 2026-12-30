@@ -1,6 +1,6 @@
 const db = require('../config/database');
 const bcrypt = require('bcryptjs');
-const { generateNextUserId, normalizeUserId, normalizeCategoryId, normalizeSongId, generateNextNotificationId } = require('../utils/userIdHelper');
+const { generateNextUserId, normalizeUserId, normalizeCategoryId, normalizeSongId, generateNextNotificationId, isSuperAdmin, isReservedUsername, isSuperAdminName } = require('../utils/userIdHelper');
 
 // 1. สรุปรายงานข้อมูลสถิติ (Admin Stats พร้อมจำนวนเพลงรออนุมัติ)
 async function getAdminStats(req, res) {
@@ -270,7 +270,7 @@ async function createUserByAdmin(req, res) {
     }
 
     // ข้อกำหนดสิทธิ์: เฉพาะ Masz เท่านั้นที่สามารถสร้างบัญชีที่มียศ Admin ได้
-    const isMasz = req.user && req.user.username && req.user.username.toLowerCase() === 'masz';
+    const isMasz = isSuperAdmin(req.user);
     if (role === 'admin' && !isMasz) {
       return res.status(403).json({
         success: false,
@@ -278,8 +278,8 @@ async function createUserByAdmin(req, res) {
       });
     }
 
-    const existing = await db.get(
-      `SELECT user_id FROM users WHERE username = ? OR email = ?`,
+    const existing = isReservedUsername(username) || await db.get(
+      `SELECT user_id FROM users WHERE LOWER(username) = LOWER(?) OR email = ?`,
       [username.trim(), email.trim().toLowerCase()]
     );
     if (existing) {
@@ -330,8 +330,8 @@ async function updateUserByAdmin(req, res) {
     let updatedPasswordHash = user.password_hash;
 
     // ข้อกำหนดสิทธิ์พิเศษสำหรับ Masz:
-    const isMasz = req.user && req.user.username && req.user.username.toLowerCase() === 'masz';
-    const isTargetMasz = user.username.toLowerCase() === 'masz';
+    const isMasz = isSuperAdmin(req.user);
+    const isTargetMasz = isSuperAdminName(user.username);
 
     // 1. ห้ามใครก็ตามปลดยศหรือเปลี่ยนบทบาทของ Masz
     if (isTargetMasz && updatedRole !== 'admin') {
@@ -346,6 +346,14 @@ async function updateUserByAdmin(req, res) {
       return res.status(403).json({
         success: false,
         message: 'เฉพาะผู้ดูแลระบบ Masz เท่านั้นที่สามารถแต่งตั้งหรือถอดยศ Admin ให้กับผู้อื่นได้'
+      });
+    }
+
+    // 3. แอดมินทั่วไปแก้อีเมลหรือรหัสผ่านของแอดมินคนอื่นไม่ได้ (ป้องกันการยึดบัญชี Masz)
+    if (user.role === 'admin' && !isMasz && targetUserId !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'เฉพาะผู้ดูแลระบบ Masz เท่านั้นที่สามารถแก้ไขบัญชี Admin ของผู้อื่นได้'
       });
     }
 
@@ -395,7 +403,7 @@ async function deleteUserByAdmin(req, res) {
       return res.status(404).json({ success: false, message: 'ไม่พบผู้ใช้งานที่ต้องการลบ' });
     }
 
-    if (user.username.toLowerCase() === 'masz') {
+    if (isSuperAdminName(user.username)) {
       return res.status(403).json({
         success: false,
         message: 'ไม่อนุญาตให้ลบบัญชีผู้ดูแลระบบ Masz'

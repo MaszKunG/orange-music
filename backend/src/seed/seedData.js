@@ -1,5 +1,6 @@
 const db = require('../config/database');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { generateNextUserId, generateNextCategoryId, generateNextSongId, generateNextPlaylistId, generateNextPasswordResetId, generateNextNotificationId } = require('../utils/userIdHelper');
@@ -661,7 +662,7 @@ async function initDatabase() {
 
   // แต่งตั้งบัญชี Masz เป็น Admin และปรับให้เฉพาะ Masz เท่านั้นที่เป็น Admin เริ่มต้น
   try {
-    const maszUser = await db.get(`SELECT user_id, role FROM users WHERE LOWER(username) = 'masz'`);
+    const maszUser = await db.get(`SELECT user_id, role FROM users WHERE LOWER(username) = 'masz' ORDER BY created_at LIMIT 1`);
     if (maszUser) {
       if (maszUser.role !== 'admin') {
         await db.run(`UPDATE users SET role = 'admin' WHERE user_id = ?`, [maszUser.user_id]);
@@ -669,13 +670,19 @@ async function initDatabase() {
       }
     } else {
       // สร้างบัญชี Masz ขึ้นเป็น Admin สูงสุด
-      const maszPassword = await bcrypt.hash('masz1234', 10);
+      // รหัสผ่านมาจาก ADMIN_INITIAL_PASSWORD หรือสุ่มใหม่ ห้ามเขียนไว้ในโค้ด
+      const envPassword = process.env.ADMIN_INITIAL_PASSWORD;
+      const initialPassword = envPassword || crypto.randomBytes(12).toString('base64url');
+      const maszPassword = await bcrypt.hash(initialPassword, 10);
       const maszUserId = await generateNextUserId(db);
       await db.run(`
         INSERT INTO users (user_id, username, email, password_hash, full_name, role, avatar)
         VALUES (?, ?, ?, ?, ?, 'admin', ?)
       `, [maszUserId, 'Masz', 'masz@orange.music', maszPassword, 'Masz', 'https://api.dicebear.com/7.x/bottts/svg?seed=MaszAdmin']);
       console.log(`👑 แต่งตั้งบัญชี Masz เป็น Admin เรียบร้อย (${maszUserId}, username: Masz)`);
+      if (!envPassword) {
+        console.log(`🔑 รหัสผ่านเริ่มต้นของ Masz (แสดงครั้งเดียว กรุณาเปลี่ยนทันที): ${initialPassword}`);
+      }
     }
 
     // ปรับลดบทบาทบัญชีเดโม 'admin' เดิมให้เป็น 'user' ทั่วไป เพื่อให้เฉพาะ Masz เป็น Admin
@@ -697,7 +704,7 @@ async function initDatabase() {
     const adminId = await generateNextUserId(db);
     await db.run(`
       INSERT INTO users (user_id, username, email, password_hash, full_name, role, avatar)
-      VALUES (?, ?, ?, ?, ?, 'admin', ?)
+      VALUES (?, ?, ?, ?, ?, 'user', ?)
     `, [adminId, 'admin', 'admin@orange.music', adminPassword, 'ผู้ดูแลระบบ StudyMusic', 'https://api.dicebear.com/7.x/bottts/svg?seed=orangeAdmin']);
     const adminResult = { id: adminId };
 

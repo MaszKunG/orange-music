@@ -1,3 +1,18 @@
+// บัญชีผู้ดูแลระบบสูงสุด ไม่สนตัวพิมพ์เล็ก/ใหญ่ เพราะบัญชีจริงอาจเป็น 'masz' หรือ 'Masz'
+// ปลอดภัยเพราะ isReservedUsername กันไม่ให้ใครสมัครหรือสร้างชื่อนี้ซ้ำ
+function isSuperAdminName(username) {
+  return String(username || '').toLowerCase() === 'masz';
+}
+
+function isSuperAdmin(user) {
+  return Boolean(user) && user.role === 'admin' && isSuperAdminName(user.username);
+}
+
+// ชื่อที่ไม่อนุญาตให้สมัครหรือสร้างใหม่ (ไม่สนตัวพิมพ์เล็ก/ใหญ่)
+function isReservedUsername(username) {
+  return ['masz', 'admin'].includes(String(username).trim().toLowerCase());
+}
+
 /**
  * แปลงเลข ID (เช่น 1, 14) เป็นรหัสผู้ใช้รูปแบบ USER01, USER14
  */
@@ -209,6 +224,9 @@ async function generateNextNotificationId(db) {
 }
 
 module.exports = {
+  isSuperAdminName,
+  isSuperAdmin,
+  isReservedUsername,
   formatUserId,
   normalizeUserId,
   generateNextUserId,

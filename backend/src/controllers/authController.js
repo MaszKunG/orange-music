@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = require('../middlewares/authMiddleware');
 const { saveUploadedFile } = require('../services/storageService');
 const { sendPasswordResetEmail } = require('../services/emailService');
-const { generateNextUserId, generateNextPasswordResetId } = require('../utils/userIdHelper');
+const { generateNextUserId, generateNextPasswordResetId, isReservedUsername } = require('../utils/userIdHelper');
 
 // สมัครสมาชิก (เฉพาะบทบาท 'user' หรือ 'uploader')
 async function register(req, res) {
@@ -26,15 +26,16 @@ async function register(req, res) {
     }
 
     // ข้อกำหนด: ผู้ใช้สมัครสมาชิกเองได้เฉพาะบทบาท user และ uploader เท่านั้น
-    // ข้อยกเว้น: บัญชี Masz จะได้รับยศ Admin สูงสุดโดยอัตโนมัติ
-    let assignedRole = (role === 'uploader') ? 'uploader' : 'user';
-    if (username.trim().toLowerCase() === 'masz') {
-      assignedRole = 'admin';
+    // การสมัครสมาชิกต้องไม่ให้ยศ Admin ไม่ว่ากรณีใด
+    const assignedRole = (role === 'uploader') ? 'uploader' : 'user';
+
+    if (isReservedUsername(username)) {
+      return res.status(400).json({ success: false, message: 'ชื่อผู้ใช้นี้ถูกใช้งานแล้ว กรุณาเลือกชื่ออื่น' });
     }
 
     // ตรวจสอบชื่อผู้ใช้และอีเมลซ้ำ
     const existing = await db.get(
-      `SELECT user_id, username, email FROM users WHERE username = ? OR email = ?`,
+      `SELECT user_id, username, email FROM users WHERE LOWER(username) = LOWER(?) OR email = ?`,
       [username.trim(), email.trim().toLowerCase()]
     );
 
