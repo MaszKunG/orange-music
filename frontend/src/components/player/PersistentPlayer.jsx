@@ -22,6 +22,8 @@ import { api, getFullMediaUrl, DEFAULT_COVER } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import YouTubePlayer from './YouTubePlayer';
 import YouTubeIcon from '../common/YouTubeIcon';
+import JamendoCredit from '../song/JamendoCredit';
+import { isJamendoSong, getJamendoUrl } from '../../utils/jamendo';
 
 export default function PersistentPlayer() {
   const {
@@ -99,6 +101,13 @@ export default function PersistentPlayer() {
     }
   };
 
+  const isJamendo = isJamendoSong(currentSong);
+  // เพลง Jamendo ไม่มีหน้ารายละเอียดในเว็บ จึงพาไปหน้าเพลงบน Jamendo แทน
+  const SongLink = isJamendo ? 'a' : Link;
+  const songLinkProps = isJamendo
+    ? { href: getJamendoUrl(currentSong), target: '_blank', rel: 'noopener noreferrer' }
+    : { to: `/songs/${currentSong.id}` };
+
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
   const coverUrl = currentSong.cover_path
     ? getFullMediaUrl(currentSong.cover_path)
@@ -110,7 +119,7 @@ export default function PersistentPlayer() {
       <footer className="fixed bottom-0 left-0 right-0 z-40 bg-dark-surface/95 backdrop-blur-md border-t border-dark-border px-3 sm:px-4 py-2 sm:py-2.5 h-[78px] sm:h-[84px] flex items-center justify-between gap-1.5 sm:gap-6 shadow-dialog select-none w-full">
         {/* ฝั่งซ้าย: ข้อมูลเพลงที่กำลังเล่น */}
         <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 w-1/3 sm:w-1/3 max-w-[130px] xs:max-w-[180px] sm:max-w-[280px] flex-shrink-0">
-          <Link to={`/songs/${currentSong.id}`} className="relative flex-shrink-0 group">
+          <SongLink {...songLinkProps} className="relative flex-shrink-0 group">
             <img
               src={coverUrl}
               alt={currentSong.title}
@@ -129,17 +138,17 @@ export default function PersistentPlayer() {
             <div className="absolute inset-0 bg-black/40 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
               <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />
             </div>
-          </Link>
+          </SongLink>
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center space-x-1 truncate">
-              <Link
-                to={`/songs/${currentSong.id}`}
+              <SongLink
+                {...songLinkProps}
                 className="text-xs sm:text-sm font-bold text-white hover:text-orange-400 transition-colors truncate block"
                 title={currentSong.title}
               >
                 {currentSong.title}
-              </Link>
+              </SongLink>
               {isYouTubeSong && (
                 <span className="flex-shrink-0 inline-flex items-center px-1 py-0.2 rounded text-[8px] sm:text-[9px] font-bold bg-red-600 text-white tracking-wider" title="สตรีมจาก YouTube">
                   YT
@@ -149,9 +158,10 @@ export default function PersistentPlayer() {
             <p className="text-[10px] sm:text-[11px] text-text-sub truncate" title={currentSong.artist}>
               {currentSong.artist}
             </p>
+            {isJamendo && <JamendoCredit song={currentSong} className="text-[10px] sm:text-[11px]" />}
           </div>
 
-          <button
+          {!isJamendo && <button
             onClick={handleLikeToggle}
             aria-label="ถูกใจเพลง"
             className={`p-1.5 rounded-full hover:scale-110 transition-transform hidden sm:block ${
@@ -159,7 +169,7 @@ export default function PersistentPlayer() {
             }`}
           >
             <Heart className={`w-4 h-4 ${currentSong.is_liked ? 'fill-orange-500' : ''}`} />
-          </button>
+          </button>}
         </div>
 
         {/* ตรงกลาง: ปุ่มควบคุมเพลงและ Seekbar */}
@@ -268,7 +278,7 @@ export default function PersistentPlayer() {
           </button>
 
           {/* ปุ่มถูกใจบนมือถือ */}
-          <button
+          {!isJamendo && <button
             onClick={handleLikeToggle}
             aria-label="ถูกใจเพลง"
             className={`p-1.5 rounded-full hover:scale-110 transition-transform sm:hidden ${
@@ -276,7 +286,7 @@ export default function PersistentPlayer() {
             }`}
           >
             <Heart className={`w-4 h-4 ${currentSong.is_liked ? 'fill-orange-500' : ''}`} />
-          </button>
+          </button>}
 
           {/* ปุ่มและ Slider เสียง (เฉพาะจอคอม md ขึ้นไป) */}
           <div className="hidden md:flex items-center space-x-2">

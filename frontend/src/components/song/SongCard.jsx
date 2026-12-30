@@ -7,6 +7,8 @@ import { api, getFullMediaUrl, DEFAULT_COVER } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import AddToPlaylistModal from '../playlist/AddToPlaylistModal';
 import YouTubeIcon from '../common/YouTubeIcon';
+import JamendoCredit from './JamendoCredit';
+import { isJamendoSong } from '../../utils/jamendo';
 
 export default function SongCard({ song, playlist = [] }) {
   const { currentSong, isPlaying, isBuffering, playSong, updateSongLikeStatus } = usePlayer();
@@ -22,6 +24,8 @@ export default function SongCard({ song, playlist = [] }) {
     song.source_type === 'youtube' ||
     Boolean(song.youtube_id) ||
     (typeof song.audio_path === 'string' && song.audio_path.startsWith('youtube:'));
+
+  const isJamendo = isJamendoSong(song);
 
   const handlePlayClick = (e) => {
     e.stopPropagation();
@@ -62,6 +66,7 @@ export default function SongCard({ song, playlist = [] }) {
     setShowPlaylistModal(true);
   };
 
+  const CardBody = isJamendo ? 'div' : Link;
   const coverUrl = song.cover_path 
     ? getFullMediaUrl(song.cover_path) 
     : DEFAULT_COVER;
@@ -69,7 +74,12 @@ export default function SongCard({ song, playlist = [] }) {
   return (
     <>
       <div className="group relative bg-dark-surface hover:bg-dark-card p-3.5 rounded-xl border border-dark-borderSubtle hover:border-dark-border transition-all duration-300 hover:shadow-card flex flex-col justify-between">
-        <Link to={`/songs/${song.id}`} className="block">
+        {/* เพลง Jamendo ไม่มีหน้ารายละเอียดในเว็บ กดการ์ดแล้วเล่นเลย */}
+        <CardBody
+          {...(isJamendo
+            ? { onClick: handlePlayClick, className: 'block cursor-pointer' }
+            : { to: `/songs/${song.id}`, className: 'block' })}
+        >
           {/* ส่วนรูปภาพหน้าปกและปุ่ม Play แบบลอย */}
           <div className="relative aspect-square w-full rounded-lg overflow-hidden bg-dark-elevated mb-3 shadow-md">
             <img
@@ -116,6 +126,12 @@ export default function SongCard({ song, playlist = [] }) {
               </span>
             )}
 
+            {isJamendo && (
+              <span className="absolute top-2 right-2 text-[9px] font-bold bg-dark-base/80 backdrop-blur-md text-white px-2 py-0.5 rounded-full shadow-md tracking-wide z-10">
+                Jamendo
+              </span>
+            )}
+
             {/* Tag YouTube */}
             {isYouTube && (
               <span className="absolute top-2 right-2 text-[9px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-full shadow-md flex items-center space-x-1 tracking-wide z-10">
@@ -139,12 +155,12 @@ export default function SongCard({ song, playlist = [] }) {
               {song.artist}
             </p>
           </div>
-        </Link>
+        </CardBody>
 
         {/* แถบการทำงานเสริม (Like, Playlist, Play Count) */}
         <div className="flex items-center justify-between mt-3 pt-2 border-t border-dark-borderSubtle text-text-muted text-xs">
           <div className="flex items-center space-x-2">
-            <button
+            {!isJamendo && <button
               onClick={handleLikeClick}
               disabled={isLiking}
               title={song.is_liked ? 'เลิกถูกใจ' : 'ถูกใจ'}
@@ -153,7 +169,7 @@ export default function SongCard({ song, playlist = [] }) {
               }`}
             >
               <Heart className={`w-4 h-4 ${song.is_liked ? 'fill-orange-500' : ''}`} />
-            </button>
+            </button>}
             <button
               onClick={handleAddPlaylistClick}
               title="เพิ่มลงเพลย์ลิสต์"
@@ -163,10 +179,14 @@ export default function SongCard({ song, playlist = [] }) {
             </button>
           </div>
 
-          <span className="text-[11px] text-text-muted flex items-center space-x-1">
-            <Music2 className="w-3 h-3 text-orange-500/70" />
-            <span>{song.play_count || 0} ครั้ง</span>
-          </span>
+          {isJamendo ? (
+            <JamendoCredit song={song} className="text-[11px]" />
+          ) : (
+            <span className="text-[11px] text-text-muted flex items-center space-x-1">
+              <Music2 className="w-3 h-3 text-orange-500/70" />
+              <span>{song.play_count || 0} ครั้ง</span>
+            </span>
+          )}
         </div>
       </div>
 

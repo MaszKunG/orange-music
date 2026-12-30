@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
 import { getFullMediaUrl, api } from '../services/api';
+import { isJamendoSong } from '../utils/jamendo';
 import { useToast } from './ToastContext';
 
 const PlayerContext = createContext(null);
@@ -271,7 +272,8 @@ export function PlayerProvider({ children }) {
           setIsPlaying(true);
           isPlayingRef.current = true;
           setIsBuffering(false);
-          api.get(`/songs/${song.id}`).catch(() => {});
+          // นับยอดฟังเฉพาะเพลงในเว็บ เพลง Jamendo ไม่มีในฐานข้อมูล
+          if (!isJamendoSong(song)) api.get(`/songs/${song.id}`).catch(() => {});
         })
         .catch((err) => {
           console.error('Play error:', err);

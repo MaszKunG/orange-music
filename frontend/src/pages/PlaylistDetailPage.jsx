@@ -4,6 +4,8 @@ import { ListMusic, Play, Trash2, ArrowLeft, Music, Clock } from 'lucide-react';
 import { api, getFullMediaUrl } from '../services/api';
 import { usePlayer } from '../context/PlayerContext';
 import { useToast } from '../context/ToastContext';
+import JamendoCredit from '../components/song/JamendoCredit';
+import { isJamendoSong } from '../utils/jamendo';
 import ConfirmModal from '../components/common/ConfirmModal';
 
 export default function PlaylistDetailPage() {
@@ -164,15 +166,30 @@ export default function PlaylistDetailPage() {
                     </button>
 
                     <div className="min-w-0 flex-1">
-                      <Link
-                        to={`/songs/${song.id}`}
-                        className={`text-sm font-bold truncate block hover:text-orange-400 ${
-                          isThisSong ? 'text-orange-400' : 'text-white'
-                        }`}
-                      >
-                        {song.title}
-                      </Link>
-                      <p className="text-xs text-text-sub truncate">{song.artist}</p>
+                      {isJamendoSong(song) ? (
+                        <button
+                          type="button"
+                          onClick={() => playSong(song, songs)}
+                          className={`text-sm font-bold truncate block max-w-full text-left hover:text-orange-400 ${
+                            isThisSong ? 'text-orange-400' : 'text-white'
+                          }`}
+                        >
+                          {song.title}
+                        </button>
+                      ) : (
+                        <Link
+                          to={`/songs/${song.id}`}
+                          className={`text-sm font-bold truncate block hover:text-orange-400 ${
+                            isThisSong ? 'text-orange-400' : 'text-white'
+                          }`}
+                        >
+                          {song.title}
+                        </Link>
+                      )}
+                      <div className="flex items-center space-x-2 text-xs min-w-0">
+                        <p className="text-text-sub truncate">{song.artist}</p>
+                        {isJamendoSong(song) && <JamendoCredit song={song} className="flex-shrink-0" />}
+                      </div>
                     </div>
                   </div>
 

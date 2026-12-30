@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { Search, Music, User, Grid, Play, Clock, TrendingUp } from 'lucide-react';
+import { Search, Music, User, Grid, Play, Clock, TrendingUp, Disc3 } from 'lucide-react';
 import { api } from '../services/api';
 import SongCard from '../components/song/SongCard';
+import JamendoResults from '../components/song/JamendoResults';
 import { usePlayer } from '../context/PlayerContext';
 
 export default function SearchPage() {
@@ -11,7 +12,9 @@ export default function SearchPage() {
   const initialSort = searchParams.get('sort') || 'newest';
 
   const [query, setQuery] = useState(initialQuery);
-  const [activeTab, setActiveTab] = useState('all'); // 'all', 'songs', 'artists', 'categories'
+  const [activeTab, setActiveTab] = useState(
+    searchParams.get('tab') === 'jamendo' ? 'jamendo' : 'all'
+  ); // 'all', 'songs', 'artists', 'categories', 'jamendo'
   const [originFilter, setOriginFilter] = useState('all'); // 'all', 'thai', 'inter'
   const [sortBy, setSortBy] = useState(initialSort);
   const [songs, setSongs] = useState([]);
@@ -70,7 +73,7 @@ export default function SearchPage() {
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    setSearchParams({ q: query, sort: sortBy });
+    setSearchParams({ q: query, sort: sortBy, ...(activeTab === 'jamendo' && { tab: 'jamendo' }) });
   };
 
   // กรองตามแท็บ
@@ -102,7 +105,7 @@ export default function SearchPage() {
         </form>
 
         {/* แถบแยกสัญชาติเพลง: ทั้งหมด / เพลงไทย / เพลงสากล */}
-        <div className="flex items-center space-x-2 pt-1 overflow-x-auto scrollbar-none">
+        {activeTab !== 'jamendo' && <div className="flex items-center space-x-2 pt-1 overflow-x-auto scrollbar-none">
           <button
             type="button"
             onClick={() => setOriginFilter('all')}
@@ -139,16 +142,17 @@ export default function SearchPage() {
             <span>🌍</span>
             <span>หมวดเพลงสากล (International)</span>
           </button>
-        </div>
+        </div>}
 
         {/* แถบแยกแท็บ: ทั้งหมด / เพลง / ศิลปิน / หมวดหมู่ */}
         <div className="flex items-center justify-between flex-wrap gap-2 pt-2">
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {[
               { id: 'all', label: 'ทั้งหมด', icon: Grid },
               { id: 'songs', label: `เพลง (${displayedSongs.length})`, icon: Music },
               { id: 'artists', label: `ศิลปิน (${artists.length})`, icon: User },
               { id: 'categories', label: `หมวดหมู่ (${categories.length})`, icon: Grid },
+              { id: 'jamendo', label: 'เพลงจาก Jamendo', icon: Disc3 },
             ].map((tab) => {
               const Icon = tab.icon;
               return (
@@ -169,7 +173,7 @@ export default function SearchPage() {
           </div>
 
           {/* เรียงลำดับ */}
-          <div className="flex items-center space-x-2 text-xs">
+          {activeTab !== 'jamendo' && <div className="flex items-center space-x-2 text-xs">
             <span className="text-text-muted">เรียงตาม:</span>
             <select
               value={sortBy}
@@ -180,11 +184,13 @@ export default function SearchPage() {
               <option value="popular">ยอดนิยมสูงสุด</option>
               <option value="title">ชื่อเพลง (A-Z)</option>
             </select>
-          </div>
+          </div>}
         </div>
       </div>
 
-      {loading ? (
+      {activeTab === 'jamendo' ? (
+        <JamendoResults query={query} />
+      ) : loading ? (
         <div className="text-center py-16 text-text-muted text-sm">กำลังค้นหาข้อมูล...</div>
       ) : (
         <div className="space-y-8">
@@ -268,6 +274,11 @@ export default function SearchPage() {
                 </div>
               )}
             </div>
+          )}
+
+          {/* ผลลัพธ์จาก Jamendo ต่อท้ายเพลงในเว็บ (เฉพาะตอนมีคำค้น เพื่อประหยัดโควตา) */}
+          {activeTab === 'all' && query.trim() && (
+            <JamendoResults query={query} compact onShowAll={() => setActiveTab('jamendo')} />
           )}
         </div>
       )}
