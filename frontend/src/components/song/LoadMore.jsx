@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 
 // โหลดหน้าถัดไปเองเมื่อเลื่อนใกล้ถึงท้ายรายการ ปุ่มมีไว้กดเองหรือลองใหม่ตอนโหลดไม่สำเร็จ
-export default function LoadMoreSongs({ loading, failed, onLoadMore }) {
+export default function LoadMore({ loading = false, failed = false, label = 'โหลดเพลงเพิ่ม', onLoadMore }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -22,7 +22,7 @@ export default function LoadMoreSongs({ loading, failed, onLoadMore }) {
         disabled={loading}
         className="px-5 py-2 rounded-full bg-dark-card hover:bg-dark-elevated text-orange-400 border border-orange-500/30 text-xs font-bold disabled:opacity-60"
       >
-        {loading ? 'กำลังโหลด...' : failed ? 'โหลดไม่สำเร็จ ลองอีกครั้ง' : 'โหลดเพลงเพิ่ม'}
+        {loading ? 'กำลังโหลด...' : failed ? 'โหลดไม่สำเร็จ ลองอีกครั้ง' : label}
       </button>
     </div>
   );

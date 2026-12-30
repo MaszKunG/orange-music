@@ -2,7 +2,7 @@ import React from 'react';
 import { Disc3 } from 'lucide-react';
 import { useJamendoTracks } from '../../hooks/useJamendoTracks';
 import SongCard from './SongCard';
-import LoadMoreSongs from './LoadMoreSongs';
+import LoadMore from './LoadMore';
 
 export default function JamendoResults({ query }) {
   const { songs, hasMore, status, loadingMore, moreFailed, loadMore } = useJamendoTracks({ query });
@@ -39,7 +39,7 @@ export default function JamendoResults({ query }) {
               <SongCard key={song.id} song={song} playlist={songs} />
             ))}
           </div>
-          {hasMore && <LoadMoreSongs loading={loadingMore} failed={moreFailed} onLoadMore={loadMore} />}
+          {hasMore && <LoadMore loading={loadingMore} failed={moreFailed} onLoadMore={loadMore} />}
         </>
       )}
     </section>

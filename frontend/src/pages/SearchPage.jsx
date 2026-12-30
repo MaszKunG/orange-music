@@ -4,10 +4,13 @@ import { Search, Music, User, Grid, Play, Clock, TrendingUp, Disc3 } from 'lucid
 import { api } from '../services/api';
 import SongCard from '../components/song/SongCard';
 import JamendoResults from '../components/song/JamendoResults';
-import LoadMoreSongs from '../components/song/LoadMoreSongs';
+import LoadMore from '../components/song/LoadMore';
 import { useJamendoTracks } from '../hooks/useJamendoTracks';
 import { mergeSongs } from '../utils/jamendo';
 import { usePlayer } from '../context/PlayerContext';
+
+const ARTISTS_PER_PAGE = 60;
+const ARTISTS_PREVIEW = 12; // จำนวนในแท็บ "ทั้งหมด" เพื่อไม่ให้รายการเพลงถูกดันลงไปไกล
 
 export default function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -44,11 +47,31 @@ export default function SearchPage() {
   const displayedSongs = withJamendo
     ? mergeSongs(siteSongs, jamendo.songs, sortBy, jamendo.hasMore)
     : siteSongs;
+  const [jamendoArtists, setJamendoArtists] = useState([]);
+  const [artistLimit, setArtistLimit] = useState(ARTISTS_PER_PAGE);
   const songCount = (siteSongs.length + (withJamendo ? jamendo.total : 0)).toLocaleString();
 
   useEffect(() => {
     fetchResults();
   }, [query, sortBy]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const term = query.trim();
+    setArtistLimit(ARTISTS_PER_PAGE);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.get(`/jamendo/artists${term ? `?${new URLSearchParams({ search: term })}` : ''}`);
+        if (!cancelled) setJamendoArtists(res.artists || []);
+      } catch (err) {
+        if (!cancelled) setJamendoArtists([]); // ยังแสดงศิลปินจากเพลงในเว็บได้
+      }
+    }, term ? 300 : 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
 
   const fetchResults = async () => {
     try {
@@ -92,12 +115,20 @@ export default function SearchPage() {
   const artistsMap = new Map();
   songs.forEach((s) => {
     if (!artistsMap.has(s.artist)) {
-      artistsMap.set(s.artist, { name: s.artist, count: 1, sampleSong: s });
+      artistsMap.set(s.artist, { name: s.artist, count: 1, cover: s.cover_path });
     } else {
       artistsMap.get(s.artist).count += 1;
     }
   });
+  if (withJamendo) {
+    jamendoArtists.forEach((a) => {
+      const existing = artistsMap.get(a.name);
+      if (existing) existing.count += a.count;
+      else artistsMap.set(a.name, { name: a.name, count: a.count, cover: a.cover_path });
+    });
+  }
   const artists = Array.from(artistsMap.values());
+  const shownArtists = artists.slice(0, activeTab === 'all' ? ARTISTS_PREVIEW : artistLimit);
 
   return (
     <div className="space-y-6 pb-20">
@@ -161,7 +192,7 @@ export default function SearchPage() {
             {[
               { id: 'all', label: 'ทั้งหมด', icon: Grid },
               { id: 'songs', label: `เพลง (${songCount})`, icon: Music },
-              { id: 'artists', label: `ศิลปิน (${artists.length})`, icon: User },
+              { id: 'artists', label: `ศิลปิน (${artists.length.toLocaleString()})`, icon: User },
               { id: 'categories', label: `หมวดหมู่ (${categories.length})`, icon: Grid },
               { id: 'jamendo', label: 'เพลงจาก Jamendo', icon: Disc3 },
             ].map((tab) => {
@@ -208,12 +239,23 @@ export default function SearchPage() {
           {/* ผลลัพธ์: ศิลปิน (ถ้าเลือกแท็บ all หรือ artists) */}
           {(activeTab === 'all' || activeTab === 'artists') && artists.length > 0 && (
             <div className="space-y-3">
-              <h3 className="text-base font-bold text-white flex items-center space-x-2">
-                <User className="w-4 h-4 text-orange-500" />
-                <span>ศิลปิน ({artists.length})</span>
-              </h3>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-base font-bold text-white flex items-center space-x-2">
+                  <User className="w-4 h-4 text-orange-500" />
+                  <span>ศิลปิน ({artists.length.toLocaleString()})</span>
+                </h3>
+                {shownArtists.length < artists.length && activeTab === 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('artists')}
+                    className="text-xs font-bold text-orange-400 hover:underline whitespace-nowrap"
+                  >
+                    ดูทั้งหมด
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
-                {artists.map((art) => (
+                {shownArtists.map((art) => (
                   <div
                     key={art.name}
                     onClick={() => {
@@ -224,8 +266,9 @@ export default function SearchPage() {
                   >
                     <div className="w-16 h-16 mx-auto rounded-full bg-dark-elevated overflow-hidden mb-2 border border-orange-500/30 group-hover:border-orange-500">
                       <img
-                        src={art.sampleSong?.cover_path || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100'}
+                        src={art.cover || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100'}
                         alt={art.name}
+                        loading="lazy"
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -236,6 +279,12 @@ export default function SearchPage() {
                   </div>
                 ))}
               </div>
+              {activeTab === 'artists' && shownArtists.length < artists.length && (
+                <LoadMore
+                  label="แสดงศิลปินเพิ่ม"
+                  onLoadMore={() => setArtistLimit((n) => n + ARTISTS_PER_PAGE)}
+                />
+              )}
             </div>
           )}
 
@@ -289,7 +338,7 @@ export default function SearchPage() {
                 <p className="text-center text-xs text-text-sub">โหลดเพลงจาก Jamendo ไม่ได้ในตอนนี้ จึงแสดงเฉพาะเพลงที่อัปโหลดในเว็บ</p>
               )}
               {withJamendo && jamendo.hasMore && (
-                <LoadMoreSongs
+                <LoadMore
                   loading={jamendo.loadingMore}
                   failed={jamendo.moreFailed}
                   onLoadMore={jamendo.loadMore}
