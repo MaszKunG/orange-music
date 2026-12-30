@@ -9,6 +9,7 @@ import { useJamendoTracks } from '../hooks/useJamendoTracks';
 import { mergeSongs } from '../utils/jamendo';
 import { usePlayer } from '../context/PlayerContext';
 
+const SONGS_PER_PAGE = 60;
 const ARTISTS_PER_PAGE = 60;
 const ARTISTS_PREVIEW = 12; // จำนวนในแท็บ "ทั้งหมด" เพื่อไม่ให้รายการเพลงถูกดันลงไปไกล
 
@@ -47,6 +48,8 @@ export default function SearchPage() {
   const displayedSongs = withJamendo
     ? mergeSongs(siteSongs, jamendo.songs, sortBy, jamendo.hasMore)
     : siteSongs;
+  const [songLimit, setSongLimit] = useState(SONGS_PER_PAGE);
+  const shownSongs = displayedSongs.slice(0, songLimit);
   const [jamendoArtists, setJamendoArtists] = useState([]);
   const [artistLimit, setArtistLimit] = useState(ARTISTS_PER_PAGE);
   const songCount = (siteSongs.length + (withJamendo ? jamendo.total : 0)).toLocaleString();
@@ -54,6 +57,10 @@ export default function SearchPage() {
   useEffect(() => {
     fetchResults();
   }, [query, sortBy]);
+
+  useEffect(() => {
+    setSongLimit(SONGS_PER_PAGE);
+  }, [query, sortBy, originFilter, activeTab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -328,7 +335,7 @@ export default function SearchPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {displayedSongs.map((song) => (
+                  {shownSongs.map((song) => (
                     <SongCard key={song.id} song={song} playlist={displayedSongs} />
                   ))}
                 </div>
@@ -337,11 +344,15 @@ export default function SearchPage() {
               {withJamendo && jamendo.status === 'error' && (
                 <p className="text-center text-xs text-text-sub">โหลดเพลงจาก Jamendo ไม่ได้ในตอนนี้ จึงแสดงเฉพาะเพลงที่อัปโหลดในเว็บ</p>
               )}
-              {withJamendo && jamendo.hasMore && (
+              {(shownSongs.length < displayedSongs.length || (withJamendo && jamendo.hasMore)) && (
                 <LoadMore
                   loading={jamendo.loadingMore}
                   failed={jamendo.moreFailed}
-                  onLoadMore={jamendo.loadMore}
+                  onLoadMore={() => {
+                    setSongLimit((n) => Math.min(n, displayedSongs.length) + SONGS_PER_PAGE);
+                    // ดึงหน้าถัดไปจาก Jamendo เมื่อรายการที่มีอยู่ใกล้หมด
+                    if (withJamendo && displayedSongs.length - shownSongs.length < SONGS_PER_PAGE) jamendo.loadMore();
+                  }}
                 />
               )}
             </div>

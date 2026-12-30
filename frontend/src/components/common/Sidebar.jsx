@@ -122,6 +122,10 @@ export default function Sidebar() {
                 <Music className="w-4 h-4 text-red-400" />
                 <span>จัดการเพลง</span>
               </NavLink>
+              <NavLink to="/admin/youtube" className={navClass}>
+                <ListMusic className="w-4 h-4 text-red-400" />
+                <span>เพิ่มเพลงไทยยอดนิยม</span>
+              </NavLink>
               <NavLink to="/admin/pending-songs" className={navClass}>
                 <div className="flex items-center justify-between w-full">
                   <div className="flex items-center space-x-3">

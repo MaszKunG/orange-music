@@ -3,7 +3,10 @@ import { useSearchParams } from 'react-router-dom';
 import { Grid, Play, Music, Sparkles } from 'lucide-react';
 import { api } from '../services/api';
 import SongCard from '../components/song/SongCard';
+import LoadMore from '../components/song/LoadMore';
 import { usePlayer } from '../context/PlayerContext';
+
+const SONGS_PER_PAGE = 60;
 
 export default function CategoriesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -12,6 +15,7 @@ export default function CategoriesPage() {
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(categoryIdParam || null);
   const [songs, setSongs] = useState([]);
+  const [limit, setLimit] = useState(SONGS_PER_PAGE);
   const [loading, setLoading] = useState(true);
   const { playSong } = usePlayer();
 
@@ -20,6 +24,7 @@ export default function CategoriesPage() {
   }, []);
 
   useEffect(() => {
+    setLimit(SONGS_PER_PAGE);
     loadSongs();
   }, [selectedCategory]);
 
@@ -162,11 +167,14 @@ export default function CategoriesPage() {
               <p className="text-xs text-text-sub mt-1">สามารถเลือกหมวดหมู่อื่นเพื่อรับฟังได้</p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {songs.map((song) => (
-                <SongCard key={song.id} song={song} playlist={songs} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                {songs.slice(0, limit).map((song) => (
+                  <SongCard key={song.id} song={song} playlist={songs} />
+                ))}
+              </div>
+              {songs.length > limit && <LoadMore onLoadMore={() => setLimit((n) => n + SONGS_PER_PAGE)} />}
+            </>
           )}
         </section>
       )}

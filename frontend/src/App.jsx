@@ -31,6 +31,7 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import ManageUsersPage from './pages/admin/ManageUsersPage';
 import ManageSongsPage from './pages/admin/ManageSongsPage';
 import ManageCategoriesPage from './pages/admin/ManageCategoriesPage';
+import YouTubeImportPage from './pages/admin/YouTubeImportPage';
 import PendingSongsPage from './pages/admin/PendingSongsPage';
 
 // Route Guard: ต้องเข้าสู่ระบบ
@@ -183,6 +184,15 @@ function MainLayout() {
                 element={
                   <ProtectedRoute allowedRoles={['admin']}>
                     <PendingSongsPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              <Route
+                path="/admin/youtube"
+                element={
+                  <ProtectedRoute allowedRoles={['admin']}>
+                    <YouTubeImportPage />
                   </ProtectedRoute>
                 }
               />

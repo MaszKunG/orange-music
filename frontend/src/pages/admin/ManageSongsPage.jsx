@@ -4,6 +4,7 @@ import { Music, Play, Pause, Trash2, Search, Eye, Heart, ShieldAlert, CheckCircl
 import { api, getFullMediaUrl } from '../../services/api';
 import { usePlayer } from '../../context/PlayerContext';
 import { useToast } from '../../context/ToastContext';
+import LoadMore from '../../components/song/LoadMore';
 import ConfirmModal from '../../components/common/ConfirmModal';
 
 const STATUS_TABS = [
@@ -13,8 +14,11 @@ const STATUS_TABS = [
   { key: 'rejected', label: '❌ ไม่อนุมัติ' },
 ];
 
+const SONGS_PER_PAGE = 100;
+
 export default function ManageSongsPage() {
   const [songs, setSongs] = useState([]);
+  const [limit, setLimit] = useState(SONGS_PER_PAGE);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -170,7 +174,7 @@ export default function ManageSongsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-dark-borderSubtle">
-                {songs.map((song) => {
+                {songs.slice(0, limit).map((song) => {
                   const isCurrent = currentSong?.id === song.id;
                   const isThisPlaying = isCurrent && isPlaying;
 
@@ -249,6 +253,11 @@ export default function ManageSongsPage() {
                 })}
               </tbody>
             </table>
+            {songs.length > limit && (
+              <div className="p-4">
+                <LoadMore onLoadMore={() => setLimit((n) => n + SONGS_PER_PAGE)} />
+              </div>
+            )}
           </div>
         )}
       </div>

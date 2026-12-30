@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { usePlayer } from '../../context/PlayerContext';
 
 /**
- * YouTubePlayer - Hidden YouTube IFrame player component
+ * YouTubePlayer - Small visible YouTube IFrame player above the player bar
  * Creates a YT.Player instance and registers it with PlayerContext
  * Handles onStateChange events (ENDED, BUFFERING, PLAYING, PAUSED)
  */
@@ -38,13 +38,14 @@ const YouTubePlayer = () => {
       if (!containerRef.current || playerInstanceRef.current) return;
 
       player = new window.YT.Player(containerRef.current, {
-        height: '1',
-        width: '1',
+        height: '200',
+        width: '240',
         playerVars: {
           autoplay: 0,
           controls: 0,
           disablekb: 1,
           fs: 0,
+          playsinline: 1,
           modestbranding: 1,
           rel: 0,
           showinfo: 0,
@@ -138,22 +139,29 @@ const YouTubePlayer = () => {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // กฎของ YouTube: วิดีโอที่กำลังเล่นต้องมองเห็นได้ และจอต้องไม่เล็กกว่า 200x200
+  const visible = Boolean(currentSong && isYouTubeSong);
+
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-youtube-visible', visible);
+    return () => document.documentElement.removeAttribute('data-youtube-visible');
+  }, [visible]);
+
   return (
     <div
-      style={{
-        position: 'fixed',
-        bottom: 0,
-        left: 0,
-        width: '1px',
-        height: '1px',
-        overflow: 'hidden',
-        opacity: 0.001,
-        pointerEvents: 'none',
-        zIndex: -1,
-      }}
-      aria-hidden="true"
+      className="fixed left-2 z-30 w-60 rounded-xl overflow-hidden bg-dark-surface border border-dark-border shadow-dialog"
+      style={visible ? { bottom: '92px' } : { bottom: 0, transform: 'translateX(-200vw)' }}
+      aria-hidden={!visible}
     >
-      <div ref={containerRef} id="yt-player-container" />
+      <div className="h-[200px] bg-black [&>iframe]:w-full [&>iframe]:h-full">
+        <div ref={containerRef} id="yt-player-container" />
+      </div>
+      <p className="px-2 py-1 text-[10px] text-text-muted text-center">
+        วิดีโอจาก YouTube •{' '}
+        <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer" className="hover:underline">ข้อกำหนด</a>
+        {' '}•{' '}
+        <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="hover:underline">ความเป็นส่วนตัว</a>
+      </p>
     </div>
   );
 };

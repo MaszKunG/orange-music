@@ -191,3 +191,10 @@ input[type="range"].custom-slider::-moz-range-thumb {
 .animate-spin-slow {
   animation: spinSlow 12s linear infinite;
 }
+
+/* เผื่อที่ท้ายหน้าไม่ให้จอวิดีโอ YouTube บังเนื้อหา */
+@media (max-width: 1023px) {
+  html[data-youtube-visible] main {
+    padding-bottom: 330px;
+  }
+}

@@ -5,6 +5,7 @@ require('dotenv').config();
 
 const { initDatabase } = require('./seed/seedData');
 const { initJamendoTables, startJamendoSync } = require('./services/jamendoService');
+const { initYouTubeTables, startYouTubeRefresh } = require('./services/youtubeThaiService');
 const { errorHandler } = require('./middlewares/errorMiddleware');
 
 const authRoutes = require('./routes/authRoutes');
@@ -67,9 +68,11 @@ async function startServer() {
   try {
     await initDatabase();
     await initJamendoTables();
+    await initYouTubeTables();
     app.listen(PORT, () => {
       console.log(`🎧 เซิร์ฟเวอร์ StudyMusic API พร้อมให้บริการที่ http://localhost:${PORT}`);
       startJamendoSync();
+      startYouTubeRefresh();
     });
   } catch (err) {
     console.error('❌ ไม่สามารถเริ่มต้นเซิร์ฟเวอร์ได้:', err);
