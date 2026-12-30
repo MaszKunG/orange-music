@@ -29,7 +29,7 @@ const SEARCHES = [
   'เพลงอาร์แอนด์บีไทย official mv', 'เพลงรำวง official mv',
 ];
 
-const NOT_A_SONG = /รวมเพลง|รวมฮิต|เพลงฮิตติด|nonstop|non-stop|non stop|เมดเล่ย์|medley|playlist|เพลย์ลิสต์|teaser|ทีเซอร์|trailer|ตัวอย่าง|karaoke|คาราโอเกะ|backing track|instrumental|reaction|รีแอค|behind the|เบื้องหลัง|making of|interview|สัมภาษณ์|แปลไทย|แปลเพลง|ซับไทย|thaisub|highlight|ไฮไลท์|สอนเต้น|dance practice|dance cover|\bcover\b|คัฟเวอร์|เพลงเด็ก|นิทาน|fancam|spoil|\blive\b|แสดงสด|บันทึกการแสดงสด|คอนเสิร์ต|concert|sped up|slowed|8d audio|\bep\.?\s*\d+/i;
+const NOT_A_SONG = /รวมเพลง|รวมฮิต|เพลงฮิตติด|nonstop|non-stop|non stop|เมดเล่ย์|medley|playlist|เพลย์ลิสต์|teaser|ทีเซอร์|trailer|ตัวอย่าง|karaoke|คาราโอเกะ|backing track|instrumental|reaction|รีแอค|behind the|เบื้องหลัง|making of|interview|สัมภาษณ์|แปลไทย|แปลเพลง|ซับไทย|thaisub|highlight|ไฮไลท์|สอนเต้น|dance practice|dance performance|dance version|dance cover|\bcover\b|คัฟเวอร์|เพลงเด็ก|นิทาน|fancam|spoil|\blive\b|แสดงสด|บันทึกการแสดงสด|คอนเสิร์ต|concert|sped up|slowed|8d audio|\bep\.?\s*\d+/i;
 
 const state = { running: null, step: '', units: 0, searches: 0, error: null, finishedAt: null };
 let selectionCache = null;
@@ -57,6 +57,18 @@ async function initYouTubeTables() {
 }
 
 class QuotaError extends Error {}
+
+// การต่อ Turso หลุดเป็นครั้งคราว การค้นหานานหลายสิบนาทีจึงต้องลองใหม่ได้ (ทุกคำสั่งที่ใช้เขียนซ้ำได้ผลเดิม)
+async function withRetry(action) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await action();
+    } catch (err) {
+      if (attempt >= 5) throw err;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    }
+  }
+}
 
 async function callApi(resource, params) {
   if (resource === 'search') state.searches += 1;
@@ -143,7 +155,9 @@ async function saveCandidates(videos) {
     `,
     args: [v.id, v.snippet.title, v.snippet.channelId, v.snippet.channelTitle, Number(v.statistics.viewCount), now],
   }));
-  for (let i = 0; i < statements.length; i += 200) await db.client.batch(statements.slice(i, i + 200), 'write');
+  for (let i = 0; i < statements.length; i += 200) {
+    await withRetry(() => db.client.batch(statements.slice(i, i + 200), 'write'));
+  }
 }
 
 async function saveChannels(items) {
@@ -154,7 +168,7 @@ async function saveChannels(items) {
             ON CONFLICT(channel_id) DO UPDATE SET title = excluded.title, uploads_id = excluded.uploads_id`,
       args: [c.id, c.snippet.title, c.contentDetails.relatedPlaylists.uploads],
     }));
-  if (statements.length) await db.client.batch(statements, 'write');
+  if (statements.length) await withRetry(() => db.client.batch(statements, 'write'));
 }
 
 async function findChannels() {
@@ -180,7 +194,7 @@ async function findChannels() {
       const ids = [...new Set((result.items || []).map((r) => r.id?.videoId).filter(Boolean))];
       const songs = (await fetchVideos(ids)).filter(isThaiSong);
       await saveCandidates(songs);
-      const known = new Set((await db.all(`SELECT channel_id FROM youtube_channels`)).map((r) => r.channel_id));
+      const known = new Set((await withRetry(() => db.all(`SELECT channel_id FROM youtube_channels`))).map((r) => r.channel_id));
       const fresh = [...new Set(songs.map((v) => v.snippet.channelId))].filter((id) => !known.has(id));
       if (fresh.length) {
         const channels = await callApi('channels', { part: 'snippet,contentDetails', id: fresh.join(','), maxResults: '50' });
@@ -193,13 +207,13 @@ async function findChannels() {
 }
 
 async function scanChannels() {
-  const channels = await db.all(`
+  const channels = await withRetry(() => db.all(`
     SELECT ch.channel_id, ch.title, ch.uploads_id,
       (SELECT COALESCE(SUM(view_count), 0) FROM youtube_candidates c WHERE c.channel_id = ch.channel_id) AS views
     FROM youtube_channels ch
     WHERE ch.excluded = 0 AND (ch.scanned_at IS NULL OR ch.scanned_at < ?)
     ORDER BY views DESC
-  `, [Date.now() - REFRESH_AFTER_MS]);
+  `, [Date.now() - REFRESH_AFTER_MS]));
 
   for (const [i, channel] of channels.entries()) {
     state.step = `ดูเพลงในช่อง ${channel.title} (${i + 1}/${channels.length})`;
@@ -219,7 +233,7 @@ async function scanChannels() {
       pageToken = page.nextPageToken;
       if (!pageToken) break;
     }
-    await db.run(`UPDATE youtube_channels SET scanned_at = ? WHERE channel_id = ?`, [Date.now(), channel.channel_id]);
+    await withRetry(() => db.run(`UPDATE youtube_channels SET scanned_at = ? WHERE channel_id = ?`, [Date.now(), channel.channel_id]));
     selectionCache = null;
   }
 }
