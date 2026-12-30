@@ -42,16 +42,14 @@ export default function LandingHomePage() {
       if (musicOrigin === 'inter') params.push('language=international');
       songUrl += '?' + params.join('&');
 
-      // เพลง Jamendo ที่มีคนฟังในเว็บเรา (ไม่มีหมวดหมู่ จึงไม่ดึงตอนเลือกหมวด)
+      // เพลง Jamendo ที่มีคนฟังในเว็บเรา (เป็นเพลงสากลและไม่มีหมวดหมู่)
       const jamendoParams = new URLSearchParams({ sort: 'played', limit: TOP_COUNT });
-      if (musicOrigin === 'thai') jamendoParams.append('language', 'thai');
-      if (musicOrigin === 'inter') jamendoParams.append('language', 'international');
 
       const [songsRes, catsRes, jamendoRes] = await Promise.all([
         api.get(songUrl),
         api.get('/categories'),
         // ถ้า Jamendo มีปัญหา หน้าแรกยังต้องแสดงเพลงในเว็บได้
-        selectedCategory ? null : api.get(`/jamendo/tracks?${jamendoParams}`).catch(() => null)
+        selectedCategory || musicOrigin === 'thai' ? null : api.get(`/jamendo/tracks?${jamendoParams}`).catch(() => null)
       ]);
 
       if (songsRes.success) {

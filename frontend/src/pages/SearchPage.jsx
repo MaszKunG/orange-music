@@ -29,8 +29,6 @@ export default function SearchPage() {
     return thaiRegex.test(s.title || '') || thaiRegex.test(s.artist || '');
   };
 
-  const jamendoLanguage = originFilter === 'inter' ? 'international' : originFilter;
-
   const displayedSongs = songs.filter((s) => {
     if (originFilter === 'thai') return isThaiSong(s);
     if (originFilter === 'inter') return !isThaiSong(s);
@@ -107,7 +105,7 @@ export default function SearchPage() {
         </form>
 
         {/* แถบแยกสัญชาติเพลง: ทั้งหมด / เพลงไทย / เพลงสากล */}
-        <div className="flex items-center space-x-2 pt-1 overflow-x-auto scrollbar-none">
+        {activeTab !== 'jamendo' && <div className="flex items-center space-x-2 pt-1 overflow-x-auto scrollbar-none">
           <button
             type="button"
             onClick={() => setOriginFilter('all')}
@@ -144,7 +142,7 @@ export default function SearchPage() {
             <span>🌍</span>
             <span>หมวดเพลงสากล (International)</span>
           </button>
-        </div>
+        </div>}
 
         {/* แถบแยกแท็บ: ทั้งหมด / เพลง / ศิลปิน / หมวดหมู่ */}
         <div className="flex items-center justify-between flex-wrap gap-2 pt-2">
@@ -191,7 +189,7 @@ export default function SearchPage() {
       </div>
 
       {activeTab === 'jamendo' ? (
-        <JamendoResults query={query} language={jamendoLanguage} />
+        <JamendoResults query={query} />
       ) : loading ? (
         <div className="text-center py-16 text-text-muted text-sm">กำลังค้นหาข้อมูล...</div>
       ) : (
@@ -278,9 +276,9 @@ export default function SearchPage() {
             </div>
           )}
 
-          {/* ผลลัพธ์จาก Jamendo ต่อท้ายเพลงในเว็บ (เฉพาะตอนมีคำค้น) */}
-          {activeTab === 'all' && query.trim() && (
-            <JamendoResults query={query} language={jamendoLanguage} compact onShowAll={() => setActiveTab('jamendo')} />
+          {/* ผลลัพธ์จาก Jamendo ต่อท้ายเพลงในเว็บ (เฉพาะตอนมีคำค้น และเป็นเพลงสากลทั้งหมด) */}
+          {activeTab === 'all' && originFilter !== 'thai' && query.trim() && (
+            <JamendoResults query={query} compact onShowAll={() => setActiveTab('jamendo')} />
           )}
         </div>
       )}

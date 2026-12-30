@@ -16,7 +16,6 @@ async function initJamendoTables() {
       artist TEXT NOT NULL,
       album TEXT,
       tags TEXT,
-      language TEXT CHECK(language IN ('thai', 'international')) NOT NULL,
       audio_url TEXT NOT NULL,
       cover_url TEXT,
       share_url TEXT NOT NULL,
@@ -37,7 +36,7 @@ async function initJamendoTables() {
   `);
 }
 
-async function fetchTracks(params) {
+async function requestTracks(params) {
   const query = new URLSearchParams({
     client_id: process.env.JAMENDO_CLIENT_ID,
     format: 'json',
@@ -56,38 +55,48 @@ async function fetchTracks(params) {
   return data.results || [];
 }
 
-// เติมเพลงลงใน found จนครบ target หรือจน Jamendo ไม่มีเพลงให้อีก
-async function collect(found, target, language, params) {
-  for (let offset = 0; found.size < target; offset += PAGE_SIZE) {
-    const page = await fetchTracks({ order: 'popularity_total', offset: String(offset), ...params });
+// Jamendo ตอบ Internal Error เป็นครั้งคราว จึงลองใหม่ก่อนยอมแพ้
+async function fetchTracks(params) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await requestTracks(params);
+    } catch (err) {
+      if (attempt >= 4) throw err;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    }
+  }
+}
+
+// เติมเพลงลงใน found จนครบหรือจน Jamendo ไม่มีเพลงให้อีก
+async function collect(found) {
+  for (let offset = 0; found.size < TOTAL_SONGS; offset += PAGE_SIZE) {
+    const page = await fetchTracks({ order: 'popularity_total', offset: String(offset) });
     if (page.length === 0) break;
     for (const track of page) {
-      if (found.size >= target) break;
-      // เพลงไทยส่วนที่เกินครึ่งต้องไม่ถูกนับเป็นเพลงสากล
-      if (language === 'international' && track.musicinfo?.lang === 'th') continue;
+      if (found.size >= TOTAL_SONGS) break;
       if (track.audio && track.shareurl && !found.has(String(track.id))) {
-        found.set(String(track.id), { track, language });
+        found.set(String(track.id), track);
       }
     }
   }
 }
 
-function upsertStatement({ track, language }, position, syncedAt) {
+function upsertStatement(track, position, syncedAt) {
   const tags = Object.values(track.musicinfo?.tags || {}).flat().join(' ');
   return {
     sql: `
       INSERT INTO jamendo_tracks
-        (track_id, title, artist, album, tags, language, audio_url, cover_url, share_url, license_url, position, synced_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (track_id, title, artist, album, tags, audio_url, cover_url, share_url, license_url, position, synced_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(track_id) DO UPDATE SET
         title = excluded.title, artist = excluded.artist, album = excluded.album, tags = excluded.tags,
-        language = excluded.language, audio_url = excluded.audio_url, cover_url = excluded.cover_url,
+        audio_url = excluded.audio_url, cover_url = excluded.cover_url,
         share_url = excluded.share_url, license_url = excluded.license_url,
         position = excluded.position, synced_at = excluded.synced_at
     `,
     args: [
       String(track.id), track.name || 'ไม่มีชื่อเพลง', track.artist_name || 'ไม่ทราบศิลปิน', track.album_name || null,
-      tags, language, track.audio, track.image || track.album_image || null, track.shareurl,
+      tags, track.audio, track.image || track.album_image || null, track.shareurl,
       track.license_ccurl || null, position, syncedAt,
     ],
   };
@@ -96,29 +105,25 @@ function upsertStatement({ track, language }, position, syncedAt) {
 async function runSync() {
   const syncedAt = Date.now();
 
-  // ไทยไม่เกินครึ่งหนึ่ง ที่เหลือเป็นสากล ถ้าเพลงไทยมีไม่ถึงครึ่งหรือไม่มีเลย ให้เพลงสากลเติมจนครบ
+  // เอาเพลงสากลที่นิยมที่สุดทั้งหมด เพราะ Jamendo มีเพลงที่ระบุเป็นภาษาไทยแค่ 6 เพลง (ธ.ค. 2569)
   const found = new Map();
-  await collect(found, TOTAL_SONGS / 2, 'thai', { lang: 'th' });
-  const thaiCount = found.size;
-  await collect(found, TOTAL_SONGS, 'international', {});
+  await collect(found);
   if (found.size === 0) throw new Error('Jamendo ไม่ส่งเพลงกลับมาเลย');
 
   // เพลงที่หลุดจาก 5,000 อันดับแต่ยังอยู่ในเพลย์ลิสต์ของผู้ใช้ ต้องอัปเดตต่อ ไม่ให้หายไปจากเพลย์ลิสต์
   const saved = await db.all(`
-    SELECT DISTINCT t.track_id, t.language FROM playlist_jamendo_tracks p
-    JOIN jamendo_tracks t ON t.track_id = p.track_id
+    SELECT DISTINCT track_id FROM playlist_jamendo_tracks
   `);
-  const missing = new Map(saved.filter((r) => !found.has(r.track_id)).map((r) => [r.track_id, r.language]));
-  const ids = [...missing.keys()];
+  const ids = saved.map((r) => r.track_id).filter((id) => !found.has(id));
   const extras = [];
   for (let i = 0; i < ids.length; i += 50) {
     const page = await fetchTracks({ id: ids.slice(i, i + 50).join(' ') });
     for (const track of page) {
-      if (track.audio && track.shareurl) extras.push({ track, language: missing.get(String(track.id)) || 'international' });
+      if (track.audio && track.shareurl) extras.push(track);
     }
   }
 
-  const statements = [...found.values(), ...extras].map((item, i) => upsertStatement(item, i, syncedAt));
+  const statements = [...found.values(), ...extras].map((track, i) => upsertStatement(track, i, syncedAt));
   for (let i = 0; i < statements.length; i += 200) {
     await db.client.batch(statements.slice(i, i + 200), 'write');
   }
@@ -132,8 +137,7 @@ async function runSync() {
     ], 'write');
   }
 
-  console.log(`🎵 อัปเดตคลัง Jamendo แล้ว: ไทย ${thaiCount} เพลง สากล ${found.size - thaiCount} เพลง`);
-  return { thai: thaiCount, international: found.size - thaiCount };
+  console.log(`🎵 อัปเดตคลัง Jamendo แล้ว: ${found.size} เพลง`);
 }
 
 function syncJamendo() {
@@ -141,7 +145,7 @@ function syncJamendo() {
   return syncing;
 }
 
-// อัปเดตวันละครั้ง (ราว 25-40 คำขอต่อครั้ง จากโควตา 35,000 ต่อเดือน)
+// อัปเดตวันละครั้ง (ราว 25-30 คำขอต่อครั้ง จากโควตา 35,000 ต่อเดือน)
 function startJamendoSync() {
   if (!process.env.JAMENDO_CLIENT_ID) {
     console.log('ℹ️ ยังไม่ได้ตั้ง JAMENDO_CLIENT_ID จึงไม่ดึงเพลงจาก Jamendo');

@@ -6,7 +6,7 @@ const toTrackId = (id) => String(id).replace(PREFIX, '');
 
 // คอลัมน์ในรูปแบบเดียวกับเพลงในเว็บ เพื่อให้การ์ดและเครื่องเล่นใช้ร่วมกันได้
 const SONG_COLUMNS = `
-  '${PREFIX}' || t.track_id AS id, t.title, t.artist, t.album, t.language, t.play_count,
+  '${PREFIX}' || t.track_id AS id, t.title, t.artist, t.album, t.play_count,
   t.audio_url AS audio_path, t.cover_url AS cover_path, t.share_url AS jamendo_url, t.license_url,
   'jamendo' AS source_type
 `;
@@ -14,7 +14,7 @@ const SONG_COLUMNS = `
 // ค้นหาในคลัง Jamendo ที่เก็บไว้ (ไม่ยิงไปที่ Jamendo ทุกครั้งที่ค้น)
 async function getTracks(req, res) {
   try {
-    const { search, language, sort } = req.query;
+    const { search, sort } = req.query;
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
 
@@ -24,10 +24,6 @@ async function getTracks(req, res) {
       const term = `%${String(search).trim()}%`;
       where += ` AND (t.title LIKE ? OR t.artist LIKE ? OR t.album LIKE ? OR t.tags LIKE ?)`;
       params.push(term, term, term, term);
-    }
-    if (language === 'thai' || language === 'international') {
-      where += ` AND t.language = ?`;
-      params.push(language);
     }
     // sort=played: เฉพาะเพลงที่มีคนฟังในเว็บเราแล้ว
     if (sort === 'played') where += ` AND t.play_count > 0`;
