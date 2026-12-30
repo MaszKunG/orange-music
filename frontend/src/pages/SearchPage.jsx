@@ -4,6 +4,9 @@ import { Search, Music, User, Grid, Play, Clock, TrendingUp, Disc3 } from 'lucid
 import { api } from '../services/api';
 import SongCard from '../components/song/SongCard';
 import JamendoResults from '../components/song/JamendoResults';
+import LoadMoreSongs from '../components/song/LoadMoreSongs';
+import { useJamendoTracks } from '../hooks/useJamendoTracks';
+import { mergeSongs } from '../utils/jamendo';
 import { usePlayer } from '../context/PlayerContext';
 
 export default function SearchPage() {
@@ -29,11 +32,19 @@ export default function SearchPage() {
     return thaiRegex.test(s.title || '') || thaiRegex.test(s.artist || '');
   };
 
-  const displayedSongs = songs.filter((s) => {
+  const siteSongs = songs.filter((s) => {
     if (originFilter === 'thai') return isThaiSong(s);
     if (originFilter === 'inter') return !isThaiSong(s);
     return true;
   });
+
+  // เพลงจาก Jamendo เป็นเพลงสากลทั้งหมด จึงไม่แสดงตอนกรองเพลงไทย
+  const jamendo = useJamendoTracks({ query, sort: sortBy });
+  const withJamendo = originFilter !== 'thai';
+  const displayedSongs = withJamendo
+    ? mergeSongs(siteSongs, jamendo.songs, sortBy, jamendo.hasMore)
+    : siteSongs;
+  const songCount = (siteSongs.length + (withJamendo ? jamendo.total : 0)).toLocaleString();
 
   useEffect(() => {
     fetchResults();
@@ -149,7 +160,7 @@ export default function SearchPage() {
           <div className="flex items-center gap-2 flex-wrap">
             {[
               { id: 'all', label: 'ทั้งหมด', icon: Grid },
-              { id: 'songs', label: `เพลง (${displayedSongs.length})`, icon: Music },
+              { id: 'songs', label: `เพลง (${songCount})`, icon: Music },
               { id: 'artists', label: `ศิลปิน (${artists.length})`, icon: User },
               { id: 'categories', label: `หมวดหมู่ (${categories.length})`, icon: Grid },
               { id: 'jamendo', label: 'เพลงจาก Jamendo', icon: Disc3 },
@@ -190,7 +201,7 @@ export default function SearchPage() {
 
       {activeTab === 'jamendo' ? (
         <JamendoResults query={query} />
-      ) : loading ? (
+      ) : loading || (withJamendo && jamendo.status === 'loading') ? (
         <div className="text-center py-16 text-text-muted text-sm">กำลังค้นหาข้อมูล...</div>
       ) : (
         <div className="space-y-8">
@@ -258,7 +269,7 @@ export default function SearchPage() {
             <div className="space-y-3">
               <h3 className="text-base font-bold text-white flex items-center space-x-2">
                 <Music className="w-4 h-4 text-orange-500" />
-                <span>เพลง ({displayedSongs.length})</span>
+                <span>เพลง ({songCount})</span>
               </h3>
 
               {displayedSongs.length === 0 ? (
@@ -273,12 +284,18 @@ export default function SearchPage() {
                   ))}
                 </div>
               )}
-            </div>
-          )}
 
-          {/* ผลลัพธ์จาก Jamendo ต่อท้ายเพลงในเว็บ (เฉพาะตอนมีคำค้น และเป็นเพลงสากลทั้งหมด) */}
-          {activeTab === 'all' && originFilter !== 'thai' && query.trim() && (
-            <JamendoResults query={query} compact onShowAll={() => setActiveTab('jamendo')} />
+              {withJamendo && jamendo.status === 'error' && (
+                <p className="text-center text-xs text-text-sub">โหลดเพลงจาก Jamendo ไม่ได้ในตอนนี้ จึงแสดงเฉพาะเพลงที่อัปโหลดในเว็บ</p>
+              )}
+              {withJamendo && jamendo.hasMore && (
+                <LoadMoreSongs
+                  loading={jamendo.loadingMore}
+                  failed={jamendo.moreFailed}
+                  onLoadMore={jamendo.loadMore}
+                />
+              )}
+            </div>
           )}
         </div>
       )}

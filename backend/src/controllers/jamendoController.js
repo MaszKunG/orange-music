@@ -27,13 +27,22 @@ async function getTracks(req, res) {
     }
     // sort=played: เฉพาะเพลงที่มีคนฟังในเว็บเราแล้ว
     if (sort === 'played') where += ` AND t.play_count > 0`;
-    const order = sort === 'played' ? 't.play_count DESC, t.position' : 't.position';
+    const orders = {
+      played: 't.play_count DESC, t.position',
+      popular: 't.play_count DESC, t.position',
+      title: 't.title, t.position',
+    };
+    const order = orders[sort] || 't.position';
 
-    const songs = await db.all(
-      `SELECT ${SONG_COLUMNS} FROM jamendo_tracks t ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
-      [...params, limit + 1, offset]
-    );
-    return res.json({ success: true, songs: songs.slice(0, limit), has_more: songs.length > limit });
+    const [songs, count] = await Promise.all([
+      db.all(
+        `SELECT ${SONG_COLUMNS} FROM jamendo_tracks t ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
+        [...params, limit, offset]
+      ),
+      db.get(`SELECT COUNT(*) AS total FROM jamendo_tracks t ${where}`, params),
+    ]);
+    const total = Number(count?.total || 0);
+    return res.json({ success: true, songs, total, has_more: offset + songs.length < total });
   } catch (err) {
     console.error('Get jamendo tracks error:', err);
     return res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดในการโหลดเพลงจาก Jamendo' });

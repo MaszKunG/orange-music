@@ -1,60 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Disc3 } from 'lucide-react';
-import { api } from '../../services/api';
+import { useJamendoTracks } from '../../hooks/useJamendoTracks';
 import SongCard from './SongCard';
+import LoadMoreSongs from './LoadMoreSongs';
 
-const PAGE_SIZE = 20;
-
-// compact = แสดงแถวสั้น ๆ ในแท็บ "ทั้งหมด"
-export default function JamendoResults({ query, compact = false, onShowAll }) {
-  const [songs, setSongs] = useState([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'error'
-  const [loadingMore, setLoadingMore] = useState(false);
+export default function JamendoResults({ query }) {
+  const { songs, hasMore, status, loadingMore, moreFailed, loadMore } = useJamendoTracks({ query });
   const term = query.trim();
-
-  const fetchPage = (offset) => {
-    const params = new URLSearchParams({ limit: compact ? 4 : PAGE_SIZE, offset });
-    if (term) params.append('search', term);
-    return api.get(`/jamendo/tracks?${params.toString()}`);
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    setStatus('loading');
-    // รอให้พิมพ์จบก่อนค่อยค้น
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetchPage(0);
-        if (cancelled) return;
-        setSongs(res.songs || []);
-        setHasMore(Boolean(res.has_more));
-        setStatus('ready');
-      } catch (err) {
-        if (!cancelled) setStatus('error');
-      }
-    }, term ? 300 : 0);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [term, compact]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const loadMore = async () => {
-    try {
-      setLoadingMore(true);
-      const res = await fetchPage(songs.length);
-      setSongs((prev) => [...prev, ...(res.songs || [])]);
-      setHasMore(Boolean(res.has_more));
-    } catch (err) {
-      setHasMore(false);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
-
-  // ในแท็บ "ทั้งหมด" ถ้าไม่มีผลลัพธ์ก็ไม่ต้องแสดงหัวข้อเปล่า
-  if (compact && (status === 'error' || (status === 'ready' && songs.length === 0))) return null;
 
   return (
     <section className="space-y-3">
@@ -66,15 +18,6 @@ export default function JamendoResults({ query, compact = false, onShowAll }) {
           </h3>
           <p className="text-xs text-text-sub mt-0.5">เพลงสากลของศิลปินอิสระ ฟังฟรี แยกจากเพลงในเว็บของเรา</p>
         </div>
-        {compact && onShowAll && (
-          <button
-            type="button"
-            onClick={onShowAll}
-            className="text-xs font-bold text-orange-400 hover:underline whitespace-nowrap"
-          >
-            ดูทั้งหมด
-          </button>
-        )}
       </div>
 
       {status === 'loading' ? (
@@ -96,18 +39,7 @@ export default function JamendoResults({ query, compact = false, onShowAll }) {
               <SongCard key={song.id} song={song} playlist={songs} />
             ))}
           </div>
-          {!compact && hasMore && (
-            <div className="text-center pt-2">
-              <button
-                type="button"
-                onClick={loadMore}
-                disabled={loadingMore}
-                className="px-5 py-2 rounded-full bg-dark-card hover:bg-dark-elevated text-orange-400 border border-orange-500/30 text-xs font-bold disabled:opacity-60"
-              >
-                {loadingMore ? 'กำลังโหลด...' : 'โหลดเพลงเพิ่ม'}
-              </button>
-            </div>
-          )}
+          {hasMore && <LoadMoreSongs loading={loadingMore} failed={moreFailed} onLoadMore={loadMore} />}
         </>
       )}
     </section>
