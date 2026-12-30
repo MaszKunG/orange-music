@@ -58,6 +58,8 @@ async function initYouTubeTables() {
 
 class QuotaError extends Error {}
 
+const IMPORT_BATCH = 50;
+
 // การต่อ Turso หลุดเป็นครั้งคราว การค้นหานานหลายสิบนาทีจึงต้องลองใหม่ได้ (ทุกคำสั่งที่ใช้เขียนซ้ำได้ผลเดิม)
 async function withRetry(action) {
   for (let attempt = 1; ; attempt++) {
@@ -65,6 +67,7 @@ async function withRetry(action) {
       return await action();
     } catch (err) {
       if (attempt >= 5) throw err;
+      console.error('Database call failed, retrying:', err.message, err.cause?.code || err.cause?.message || '');
       await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
     }
   }
@@ -356,27 +359,30 @@ async function importSelected(adminId) {
   importing = true;
   try {
     selectionCache = null; // เทียบกับเพลงในเว็บ ณ ตอนที่กดเพิ่ม
-    const { songs } = await selectSongs();
-    const row = await db.get(`SELECT MAX(CAST(SUBSTR(song_id, 2) AS INTEGER)) AS last FROM songs WHERE song_id GLOB 'S[0-9]*'`);
+    const { songs } = await withRetry(selectSongs);
+    const row = await withRetry(() => db.get(`SELECT MAX(CAST(SUBSTR(song_id, 2) AS INTEGER)) AS last FROM songs WHERE song_id GLOB 'S[0-9]*'`));
     const reviewedAt = new Date().toISOString();
     let next = Number(row.last || 0);
     let added = 0;
-    // แต่ละชุดสำเร็จหรือล้มเหลวพร้อมกัน ถ้าหลุดกลางทาง กดเพิ่มอีกครั้งจะทำต่อจากที่ค้างโดยไม่ซ้ำ
-    for (let i = 0; i < songs.length; i += 100) {
-      const chunk = songs.slice(i, i + 100);
-      await db.client.batch(chunk.flatMap((s) => {
+    // แต่ละชุดสำเร็จหรือล้มเหลวพร้อมกัน ถ้าหลุดกลางทางจะลองชุดเดิมใหม่
+    // NOT EXISTS กันเพลงซ้ำในกรณีที่บันทึกไปแล้วแต่คำตอบจากฐานข้อมูลหาย
+    for (let i = 0; i < songs.length; i += IMPORT_BATCH) {
+      const chunk = songs.slice(i, i + IMPORT_BATCH);
+      const statements = chunk.flatMap((s) => {
         const songId = `S${String(++next).padStart(3, '0')}`;
         return [
           {
             sql: `INSERT INTO songs (song_id, title, artist, category_id, uploader_id, audio_path, cover_path, play_count,
                     status, reviewed_by, reviewed_at, youtube_id, source_type, language)
-                  VALUES (?, ?, ?, (SELECT category_id FROM categories WHERE category_id = ?), ?, ?, ?, 0, 'approved', ?, ?, ?, 'youtube', 'thai')`,
+                  SELECT ?, ?, ?, (SELECT category_id FROM categories WHERE category_id = ?), ?, ?, ?, 0, 'approved', ?, ?, ?, 'youtube', 'thai'
+                  WHERE NOT EXISTS (SELECT 1 FROM songs WHERE audio_path = ?)`,
             args: [songId, s.title, s.artist, THAI_CATEGORY_ID, adminId, `youtube:${s.video_id}`,
-              `https://i.ytimg.com/vi/${s.video_id}/hqdefault.jpg`, adminId, reviewedAt, s.video_id],
+              `https://i.ytimg.com/vi/${s.video_id}/hqdefault.jpg`, adminId, reviewedAt, s.video_id, `youtube:${s.video_id}`],
           },
           { sql: `UPDATE youtube_candidates SET status = 'imported', song_id = ? WHERE video_id = ?`, args: [songId, s.video_id] },
         ];
-      }), 'write');
+      });
+      await withRetry(() => db.client.batch(statements, 'write'));
       added += chunk.length;
     }
     return added;
