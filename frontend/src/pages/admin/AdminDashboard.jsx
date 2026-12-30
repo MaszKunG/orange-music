@@ -106,7 +106,12 @@ export default function AdminDashboard() {
             <span className="text-xs font-medium">เพลงทั้งหมดในระบบ</span>
             <Music className="w-5 h-5 text-orange-500" />
           </div>
-          <p className="text-2xl font-black text-white">{stats.totalSongs} <span className="text-xs font-normal text-text-sub">เพลง</span></p>
+          <p className="text-2xl font-black text-white">{stats.totalSongs?.toLocaleString()} <span className="text-xs font-normal text-text-sub">เพลง</span></p>
+          {stats.jamendoSongs > 0 && (
+            <p className="text-[11px] text-text-sub">
+              อัปโหลดเอง {stats.siteSongs?.toLocaleString()} • Jamendo {stats.jamendoSongs.toLocaleString()}
+            </p>
+          )}
         </div>
 
         <div className="bg-dark-surface p-5 rounded-2xl border border-dark-border space-y-2">
@@ -149,7 +154,7 @@ export default function AdminDashboard() {
             <CheckCircle2 className="w-5 h-5 text-emerald-400" />
           </div>
           <p className="text-3xl font-black text-emerald-400">{stats.approvedSongs || 0}</p>
-          <p className="text-[11px] text-emerald-400/70 mt-1">เพลงที่เผยแพร่สู่สาธารณะแล้ว</p>
+          <p className="text-[11px] text-emerald-400/70 mt-1">เพลงที่อัปโหลดและเผยแพร่แล้ว (ไม่รวม Jamendo)</p>
         </div>
 
         <div className="bg-red-950/20 border border-red-500/30 p-5 rounded-2xl">

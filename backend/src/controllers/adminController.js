@@ -25,6 +25,11 @@ async function getAdminStats(req, res) {
       FROM songs
     `);
 
+    // เพลงจาก Jamendo เก็บแยกตาราง จึงต้องนับเพิ่ม
+    const jamendoStats = await db.get(`
+      SELECT COUNT(*) AS total_songs, COALESCE(SUM(play_count), 0) AS total_plays FROM jamendo_tracks
+    `);
+
     // จำนวนหมวดหมู่ทั้งหมด
     const categoryStats = await db.get(`
       SELECT COUNT(*) AS total_categories FROM categories
@@ -36,7 +41,7 @@ async function getAdminStats(req, res) {
     `);
 
     // 5 เพลงยอดนิยมสูงสุด (เฉพาะเพลงที่ approved แล้ว)
-    const topSongs = await db.all(`
+    const topSiteSongs = await db.all(`
       SELECT 
         s.song_id, s.song_id AS id, s.title, s.artist, s.play_count, s.cover_path,
         c.name AS category_name,
@@ -47,6 +52,17 @@ async function getAdminStats(req, res) {
       ORDER BY s.play_count DESC
       LIMIT 5
     `);
+    const topJamendoSongs = await db.all(`
+      SELECT 'jamendo:' || track_id AS id, title, artist, play_count, cover_url AS cover_path,
+        'Jamendo' AS category_name, 0 AS like_count
+      FROM jamendo_tracks
+      WHERE play_count > 0
+      ORDER BY play_count DESC
+      LIMIT 5
+    `);
+    const topSongs = [...topSiteSongs, ...topJamendoSongs]
+      .sort((a, b) => b.play_count - a.play_count)
+      .slice(0, 5);
 
     // สถิติเพลงแยกตามหมวดหมู่ (เฉพาะ approved)
     const categoryDistribution = await db.all(`
@@ -66,8 +82,10 @@ async function getAdminStats(req, res) {
           uploader: userRoleCounts.find(r => r.role === 'uploader')?.count || 0,
           user: userRoleCounts.find(r => r.role === 'user')?.count || 0
         },
-        totalSongs: songStats.total_songs || 0,
-        totalPlays: songStats.total_plays || 0,
+        totalSongs: (songStats.total_songs || 0) + jamendoStats.total_songs,
+        siteSongs: songStats.total_songs || 0,
+        jamendoSongs: jamendoStats.total_songs,
+        totalPlays: (songStats.total_plays || 0) + jamendoStats.total_plays,
         pendingSongs: songStats.pending_songs || 0,
         approvedSongs: songStats.approved_songs || 0,
         rejectedSongs: songStats.rejected_songs || 0,
