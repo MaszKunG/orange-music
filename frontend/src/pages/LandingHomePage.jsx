@@ -4,7 +4,6 @@ import {
   Play, 
   Sparkles, 
   TrendingUp, 
-  Clock, 
   Grid, 
   UploadCloud, 
   Headphones, 
@@ -17,6 +16,8 @@ import { api, getFullMediaUrl, DEFAULT_COVER } from '../services/api';
 import SongCard from '../components/song/SongCard';
 import { usePlayer } from '../context/PlayerContext';
 import { useAuth } from '../context/AuthContext';
+
+const TOP_COUNT = 12;
 
 export default function LandingHomePage() {
   const [songs, setSongs] = useState([]);
@@ -35,19 +36,30 @@ export default function LandingHomePage() {
     try {
       setLoading(true);
       let songUrl = '/songs';
-      const params = [];
+      const params = ['sort=popular'];
       if (selectedCategory) params.push(`category_id=${selectedCategory}`);
       if (musicOrigin === 'thai') params.push('language=thai');
       if (musicOrigin === 'inter') params.push('language=international');
-      if (params.length > 0) songUrl += '?' + params.join('&');
+      songUrl += '?' + params.join('&');
 
-      const [songsRes, catsRes] = await Promise.all([
+      // เพลง Jamendo ที่มีคนฟังในเว็บเรา (ไม่มีหมวดหมู่ จึงไม่ดึงตอนเลือกหมวด)
+      const jamendoParams = new URLSearchParams({ sort: 'played', limit: TOP_COUNT });
+      if (musicOrigin === 'thai') jamendoParams.append('language', 'thai');
+      if (musicOrigin === 'inter') jamendoParams.append('language', 'international');
+
+      const [songsRes, catsRes, jamendoRes] = await Promise.all([
         api.get(songUrl),
-        api.get('/categories')
+        api.get('/categories'),
+        // ถ้า Jamendo มีปัญหา หน้าแรกยังต้องแสดงเพลงในเว็บได้
+        selectedCategory ? null : api.get(`/jamendo/tracks?${jamendoParams}`).catch(() => null)
       ]);
 
       if (songsRes.success) {
-        setSongs(songsRes.songs);
+        const ranked = [...songsRes.songs, ...(jamendoRes?.songs || [])].sort(
+          (a, b) => (b.play_count || 0) - (a.play_count || 0)
+        );
+        // หน้าแรกแสดงเฉพาะเพลงที่มีคนฟังแล้ว ไม่ใช่เพลงที่เพิ่งเพิ่ม
+        setSongs(selectedCategory ? ranked : ranked.filter((s) => s.play_count > 0));
       }
       if (catsRes.success) {
         // กรองหมวดภาษาออกจาก category pills (เพราะมี filter ภาษาแยกอยู่แล้ว)
@@ -64,8 +76,7 @@ export default function LandingHomePage() {
     }
   };
 
-  const popularSongs = [...songs].sort((a, b) => (b.play_count || 0) - (a.play_count || 0)).slice(0, 4);
-  const newestSongs = [...songs].slice(0, 8);
+  const topSongs = songs.slice(0, TOP_COUNT);
   const featuredSong = songs[0];
 
   return (
@@ -163,7 +174,7 @@ export default function LandingHomePage() {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex items-end p-4">
                     <span className="text-xs font-semibold text-orange-400 bg-black/60 px-2.5 py-1 rounded-full border border-orange-500/30">
-                      เพลงแนะนำประจำวันนี้
+                      {selectedCategory ? 'เพลงแนะนำในหมวดนี้' : 'เพลงที่คนฟังมากที่สุด'}
                     </span>
                   </div>
                 </div>
@@ -253,44 +264,23 @@ export default function LandingHomePage() {
         </div>
       </section>
 
-      {/* 3. เพลงยอดนิยม (Popular Tracks) */}
-      {popularSongs.length > 0 && (
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <TrendingUp className="w-5 h-5 text-orange-500" />
-              <h2 className="text-xl font-bold text-white">เพลงยอดนิยม (Top Tracks)</h2>
-            </div>
-            <Link to="/search?sort=popular" className="text-xs font-semibold text-orange-400 hover:underline">
-              ดูทั้งหมด
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {popularSongs.map((song) => (
-              <SongCard key={song.id} song={song} playlist={popularSongs} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* 4. เพลงมาใหม่ (New Releases) */}
+      {/* 3. เพลงที่คนฟังมากที่สุด */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <Clock className="w-5 h-5 text-orange-500" />
+            <TrendingUp className="w-5 h-5 text-orange-500" />
             <h2 className="text-xl font-bold text-white">
               {selectedCategory
                 ? 'เพลงในหมวดหมู่นี้'
                 : musicOrigin === 'thai'
-                ? '🇹🇭 เพลงไทยมาใหม่ & ยอดนิยม'
+                ? '🇹🇭 เพลงไทยที่คนฟังมากที่สุด'
                 : musicOrigin === 'inter'
-                ? '🌍 เพลงสากลมาใหม่ & ยอดนิยม'
-                : 'เพลงมาใหม่ & แนะนำ (New Releases)'}
+                ? '🌍 เพลงสากลที่คนฟังมากที่สุด'
+                : 'เพลงที่คนฟังมากที่สุด'}
             </h2>
           </div>
-          <Link to="/search" className="text-xs font-semibold text-orange-400 hover:underline">
-            ค้นหาเพิ่มเติม
+          <Link to="/search?sort=popular" className="text-xs font-semibold text-orange-400 hover:underline">
+            ดูทั้งหมด
           </Link>
         </div>
 
@@ -301,19 +291,19 @@ export default function LandingHomePage() {
         ) : songs.length === 0 ? (
           <div className="text-center py-12 bg-dark-surface rounded-2xl border border-dark-border p-8">
             <Headphones className="w-12 h-12 text-text-muted mx-auto mb-3" />
-            <p className="text-sm font-semibold text-white">ยังไม่มีเพลงในหมวดที่เลือก</p>
-            <p className="text-xs text-text-sub mt-1">ลองเปลี่ยนภาษาหรือเลือกหมวดหมู่อื่น หรือเป็นคนแรกที่อัปโหลดเพลงในหมวดนี้</p>
+            <p className="text-sm font-semibold text-white">{selectedCategory ? 'ยังไม่มีเพลงในหมวดที่เลือก' : 'ยังไม่มีเพลงที่มีคนฟัง'}</p>
+            <p className="text-xs text-text-sub mt-1">{selectedCategory ? 'ลองเปลี่ยนภาษาหรือเลือกหมวดหมู่อื่น หรือเป็นคนแรกที่อัปโหลดเพลงในหมวดนี้' : 'กดฟังเพลงจากหน้าค้นหา แล้วเพลงนั้นจะขึ้นมาที่นี่'}</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-4">
-            {newestSongs.map((song) => (
+            {topSongs.map((song) => (
               <SongCard key={song.id} song={song} playlist={songs} />
             ))}
           </div>
         )}
       </section>
 
-      {/* 5. หมวดหมู่อารมณ์เพลง (Mood & Category Cards) */}
+      {/* 4. หมวดหมู่อารมณ์เพลง (Mood & Category Cards) */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
@@ -360,7 +350,7 @@ export default function LandingHomePage() {
         </div>
       </section>
 
-      {/* 6. แบนเนอร์เชิญชวนผู้อัปโหลดเพลง (Uploader Community Spotlight) */}
+      {/* 5. แบนเนอร์เชิญชวนผู้อัปโหลดเพลง (Uploader Community Spotlight) */}
       <section className="bg-gradient-to-r from-dark-surface via-[#20150d] to-dark-surface border border-orange-500/25 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6">
         <div className="space-y-2 text-center sm:text-left">
           <span className="text-xs font-bold text-orange-400 uppercase tracking-wider">

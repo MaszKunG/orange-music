@@ -1,5 +1,6 @@
 const db = require('../config/database');
 const { normalizeSongId, normalizePlaylistId, generateNextPlaylistId } = require('../utils/userIdHelper');
+const { isJamendoId, toTrackId, SONG_COLUMNS } = require('./jamendoController');
 
 // ดึงเพลย์ลิสต์ทั้งหมดของผู้ใช้ปัจจุบัน
 async function getMyPlaylists(req, res) {
@@ -9,11 +10,14 @@ async function getMyPlaylists(req, res) {
     const playlists = await db.all(`
       SELECT 
         p.playlist_id, p.playlist_id AS id, p.name, p.created_at,
-        COUNT(CASE WHEN s.status = 'approved' THEN 1 END) AS song_count,
-        (SELECT s.cover_path FROM playlist_songs ps2 
+        COUNT(CASE WHEN s.status = 'approved' THEN 1 END)
+          + (SELECT COUNT(*) FROM playlist_jamendo_tracks pj WHERE pj.playlist_id = p.playlist_id) AS song_count,
+        COALESCE((SELECT s.cover_path FROM playlist_songs ps2 
          JOIN songs s ON ps2.song_id = s.song_id 
          WHERE ps2.playlist_id = p.playlist_id AND s.status = 'approved'
-         ORDER BY ps2.added_at DESC LIMIT 1) AS cover_path
+         ORDER BY ps2.added_at DESC LIMIT 1),
+         (SELECT t.cover_url FROM playlist_jamendo_tracks pj JOIN jamendo_tracks t ON t.track_id = pj.track_id
+         WHERE pj.playlist_id = p.playlist_id ORDER BY pj.added_at DESC LIMIT 1)) AS cover_path
       FROM playlists p
       LEFT JOIN playlist_songs ps ON p.playlist_id = ps.playlist_id
       LEFT JOIN songs s ON ps.song_id = s.song_id
@@ -47,7 +51,7 @@ async function getPlaylistById(req, res) {
     }
 
     // ตรวจสอบว่าเป็นเจ้าของ หรือเปิดให้อ่าน
-    const songs = await db.all(`
+    const siteSongs = await db.all(`
       SELECT 
         s.song_id, s.song_id AS id, s.title, s.artist, s.category_id, s.uploader_id, s.audio_path, s.cover_path, s.play_count,
         c.name AS category_name,
@@ -59,6 +63,19 @@ async function getPlaylistById(req, res) {
       WHERE ps.playlist_id = ? AND s.status = 'approved'
       ORDER BY ps.added_at ASC
     `, [currentUserId, playlistId]);
+
+    const jamendoSongs = await db.all(`
+      SELECT ${SONG_COLUMNS}, pj.added_at
+      FROM playlist_jamendo_tracks pj
+      JOIN jamendo_tracks t ON t.track_id = pj.track_id
+      WHERE pj.playlist_id = ?
+      ORDER BY pj.added_at ASC
+    `, [playlistId]);
+
+    // รวมเพลงในเว็บกับเพลง Jamendo ตามลำดับที่เพิ่ม
+    const songs = [...siteSongs, ...jamendoSongs].sort((a, b) =>
+      a.added_at < b.added_at ? -1 : a.added_at > b.added_at ? 1 : 0
+    );
 
     return res.json({
       success: true,
@@ -185,6 +202,23 @@ async function addSongToPlaylist(req, res) {
       return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์เพิ่มเพลงลงในเพลย์ลิสต์นี้' });
     }
 
+    // เพลง Jamendo เก็บแยกตาราง เพราะไม่ได้อยู่ในตาราง songs
+    if (isJamendoId(song_id)) {
+      const trackId = toTrackId(song_id);
+      const track = await db.get(`SELECT track_id FROM jamendo_tracks WHERE track_id = ?`, [trackId]);
+      if (!track) {
+        return res.status(404).json({ success: false, message: 'ไม่พบเพลงที่ต้องการเพิ่ม' });
+      }
+      const added = await db.run(
+        `INSERT OR IGNORE INTO playlist_jamendo_tracks (playlist_id, track_id) VALUES (?, ?)`,
+        [playlistId, trackId]
+      );
+      if (!added.changes) {
+        return res.status(400).json({ success: false, message: 'เพลงนี้อยู่ในเพลย์ลิสต์แล้ว' });
+      }
+      return res.status(201).json({ success: true, message: 'เพิ่มเพลงลงเพลย์ลิสต์สำเร็จ' });
+    }
+
     const song = await db.get(`SELECT song_id FROM songs WHERE song_id = ?`, [song_id]);
     if (!song) {
       return res.status(404).json({ success: false, message: 'ไม่พบเพลงที่ต้องการเพิ่ม' });
@@ -231,10 +265,17 @@ async function removeSongFromPlaylist(req, res) {
       return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์ลบเพลงออกจากเพลย์ลิสต์นี้' });
     }
 
-    await db.run(
-      `DELETE FROM playlist_songs WHERE playlist_id = ? AND song_id = ?`,
-      [playlistId, songId]
-    );
+    if (isJamendoId(songId)) {
+      await db.run(
+        `DELETE FROM playlist_jamendo_tracks WHERE playlist_id = ? AND track_id = ?`,
+        [playlistId, toTrackId(songId)]
+      );
+    } else {
+      await db.run(
+        `DELETE FROM playlist_songs WHERE playlist_id = ? AND song_id = ?`,
+        [playlistId, songId]
+      );
+    }
 
     return res.json({
       success: true,

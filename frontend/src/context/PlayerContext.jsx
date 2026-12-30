@@ -272,8 +272,12 @@ export function PlayerProvider({ children }) {
           setIsPlaying(true);
           isPlayingRef.current = true;
           setIsBuffering(false);
-          // นับยอดฟังเฉพาะเพลงในเว็บ เพลง Jamendo ไม่มีในฐานข้อมูล
-          if (!isJamendoSong(song)) api.get(`/songs/${song.id}`).catch(() => {});
+          // นับยอดฟัง (ใช้จัดอันดับในหน้าแรก)
+          if (isJamendoSong(song)) {
+            api.post(`/jamendo/tracks/${encodeURIComponent(song.id)}/play`).catch(() => {});
+          } else {
+            api.get(`/songs/${song.id}`).catch(() => {});
+          }
         })
         .catch((err) => {
           console.error('Play error:', err);

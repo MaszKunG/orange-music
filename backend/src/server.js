@@ -4,6 +4,7 @@ const path = require('path');
 require('dotenv').config();
 
 const { initDatabase } = require('./seed/seedData');
+const { initJamendoTables, startJamendoSync } = require('./services/jamendoService');
 const { errorHandler } = require('./middlewares/errorMiddleware');
 
 const authRoutes = require('./routes/authRoutes');
@@ -13,6 +14,7 @@ const playlistRoutes = require('./routes/playlistRoutes');
 const likeRoutes = require('./routes/likeRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
+const jamendoRoutes = require('./routes/jamendoRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -55,6 +57,7 @@ app.use('/api/playlists', playlistRoutes);
 app.use('/api/likes', likeRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/jamendo', jamendoRoutes);
 
 // Error Handling Middleware
 app.use(errorHandler);
@@ -63,8 +66,10 @@ app.use(errorHandler);
 async function startServer() {
   try {
     await initDatabase();
+    await initJamendoTables();
     app.listen(PORT, () => {
       console.log(`🎧 เซิร์ฟเวอร์ StudyMusic API พร้อมให้บริการที่ http://localhost:${PORT}`);
+      startJamendoSync();
     });
   } catch (err) {
     console.error('❌ ไม่สามารถเริ่มต้นเซิร์ฟเวอร์ได้:', err);

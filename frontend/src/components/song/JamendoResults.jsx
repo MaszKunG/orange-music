@@ -6,7 +6,7 @@ import SongCard from './SongCard';
 const PAGE_SIZE = 20;
 
 // compact = แสดงแถวสั้น ๆ ในแท็บ "ทั้งหมด"
-export default function JamendoResults({ query, compact = false, onShowAll }) {
+export default function JamendoResults({ query, language = 'all', compact = false, onShowAll }) {
   const [songs, setSongs] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'error'
@@ -16,13 +16,14 @@ export default function JamendoResults({ query, compact = false, onShowAll }) {
   const fetchPage = (offset) => {
     const params = new URLSearchParams({ limit: compact ? 4 : PAGE_SIZE, offset });
     if (term) params.append('search', term);
+    if (language !== 'all') params.append('language', language);
     return api.get(`/jamendo/tracks?${params.toString()}`);
   };
 
   useEffect(() => {
     let cancelled = false;
     setStatus('loading');
-    // รอให้พิมพ์จบก่อน เพื่อประหยัดโควตาคำขอของ Jamendo
+    // รอให้พิมพ์จบก่อนค่อยค้น
     const timer = setTimeout(async () => {
       try {
         const res = await fetchPage(0);
@@ -33,12 +34,12 @@ export default function JamendoResults({ query, compact = false, onShowAll }) {
       } catch (err) {
         if (!cancelled) setStatus('error');
       }
-    }, term ? 600 : 0);
+    }, term ? 300 : 0);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [term, compact]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [term, language, compact]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadMore = async () => {
     try {
@@ -86,7 +87,7 @@ export default function JamendoResults({ query, compact = false, onShowAll }) {
         </div>
       ) : songs.length === 0 ? (
         <div className="text-center py-12 bg-dark-surface rounded-2xl border border-dark-border p-6">
-          <p className="text-sm font-semibold text-white">ไม่พบเพลงนี้ใน Jamendo</p>
+          <p className="text-sm font-semibold text-white">{!term && language === 'thai' ? 'ยังไม่มีเพลงไทยจาก Jamendo' : 'ไม่พบเพลงนี้ใน Jamendo'}</p>
           <p className="text-xs text-text-sub mt-1">ลองค้นด้วยภาษาอังกฤษ หรือแนวเพลง เช่น piano, lofi, acoustic</p>
         </div>
       ) : (
